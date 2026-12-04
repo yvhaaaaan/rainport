@@ -17,7 +17,7 @@ export function cockpitMarkup(actions,hasNitro=false,courseId) {
     <div class="race-dash"><div class="rev-lights" aria-hidden="true"></div>
       <div class="dash-readout"><div class="speed-face"><strong id="speed">0</strong><small>km/h</small></div>
       <div class="gear-face"><b id="gear">1</b><small>挡位</small></div></div>
-      ${hasNitro?'<div class="nitro-gauge"><label for="nitro-charge">氮气 <b id="nitro-time">5.0 s</b></label><meter id="nitro-charge" min="0" max="'+NITRO_CAPACITY_MS+'" value="'+NITRO_CAPACITY_MS+'"></meter></div>':''}
+      ${hasNitro?'<div class="nitro-gauge"><label for="nitro-charge">氮气 <b id="nitro-time">充能中</b></label><meter id="nitro-charge" min="0" max="'+NITRO_CAPACITY_MS+'" value="0"></meter></div>':''}
     </div>
     <div class="course-strip" aria-label="赛道进度"><div class="wet-length"></div><div class="sector-divider"></div>
       ${Array.from({length:7},()=>'<i class="rival-dot"></i>').join('')}<b class="player-dot"></b></div>
@@ -29,7 +29,7 @@ export function cockpitMarkup(actions,hasNitro=false,courseId) {
       <div class="drive-pad throttle-pad" role="group" aria-label="踏板">
         <button type="button" data-key="s" aria-label="刹车" aria-pressed="false"><kbd>S</kbd>刹车</button>
         <button type="button" data-key="w" aria-label="油门" aria-pressed="false"><kbd>W</kbd>油门</button>
-        ${hasNitro?'<button type="button" data-key="n" aria-label="氮气加速" aria-pressed="false"><kbd>Shift</kbd>氮气</button>':''}
+        ${hasNitro?'<button type="button" data-key="n" aria-label="氮气加速" aria-pressed="false"><kbd>空格</kbd>氮气</button>':''}
       </div>
     </div>
   </section>`;
@@ -43,7 +43,7 @@ export function readInstruments(view,clock) {
   const opponents=view.querySelectorAll('.rival-dot'),player=view.querySelector('.player-dot');
   const courseName=at('race-course'),canvas=view.querySelector('.race-world');
   const firstSector=view.querySelector('.wet-length'),divider=view.querySelector('.sector-divider');
-  const launchHint=window.matchMedia('(pointer:coarse)').matches?'按住油门起步，左手控制方向':'W / ↑ 加速 · S / 空格刹车';
+  const launchHint=window.matchMedia('(pointer:coarse)').matches?'按住油门起步，左手控制方向':'W / ↑ 加速 · S / ↓ 刹车 · 空格氮气';
   const guide=bindCourseGuide(view.querySelector('.turn-guide'));
   let last=-1,previousCue='',shownCourse;
   function update(r,place,gap,secondsToStart) {
@@ -67,7 +67,8 @@ export function readInstruments(view,clock) {
     speed.textContent=Math.round(Math.hypot(r.v,r.bodySideSpeed||0)*3.6);
     if(nitro){
       nitro.value=r.nitroMs??NITRO_CAPACITY_MS;
-      nitroTime.textContent=(nitro.value/1000).toFixed(1)+' s';
+      nitroTime.textContent=r.nitroCooldownMs===undefined?(nitro.value/1000).toFixed(1)+' s':
+       r.nitroBurstMs>0?'喷射 '+(r.nitroBurstMs/1000).toFixed(1)+' s':r.nitroCooldownMs>0?'充能 '+(r.nitroCooldownMs/1000).toFixed(1)+' s':'就绪 · 空格';
       view.classList.toggle('is-boosting',!!r.nitroActive);
     }
     position.textContent='P'+place;

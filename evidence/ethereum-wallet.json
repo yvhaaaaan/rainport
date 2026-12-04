@@ -1,9 +1,9 @@
 {
   "chainId": 31337,
   "network": "隔离 Ganache，外部 RPC 只读客户端",
-  "seller": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
-  "buyer": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
-  "room": "0x7d181630f897c68b767bd568ec8e94d849facfa0a9f4affd2f6362965f59d957",
+  "seller": "0xBDA0B36b346Ac60E07965161A09Aec1C484d4881",
+  "buyer": "0x129f15DB50cCBA673Bd765096861c8e73c61b2DC",
+  "room": "0x5cc489b7c912ab856cf470cf878f785d3b815473ff69df4c1a048ebdb0f48aaf",
   "asset": 19,
   "car": {
     "ids": [
@@ -21,33 +21,33 @@
   },
   "receipts": {
     "list": {
-      "hash": "0x0efcf35c3b39736b4689a60b761d4f432e406dcb77ca78d90db275a6c4190cd5",
-      "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
+      "hash": "0xb1572f486c40adf7459c855a2e7829e73d5f12ec62724589abcba5c9449cd8ab",
+      "from": "0xbda0b36b346ac60e07965161a09aec1c484d4881",
       "block": 52
     },
     "approve": {
-      "hash": "0x4b874608bc1a528be4efcaab555821d73df4a881f1581f9ad43a5ecd8d64b0bc",
-      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "hash": "0x116f1d9d4041e15c929f4beddefd0947de862cc3ce7e2d4c896312547b84e763",
+      "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
       "block": 53
     },
     "buy": {
-      "hash": "0x672b1cad2a9fe5ad3013bc070d53461e9b8b038195d046ef9d98a436bca771ab",
-      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "hash": "0x2fbfb6f05932fc2bee3821b6aab6ba0f9e239923ca01045bd52661c7e870f84f",
+      "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
       "block": 54
     },
     "listCar": {
-      "hash": "0xb9dacbe3be1aa3476bc494ce51966e9a2c3d0d7697309adfad59c35790e57846",
-      "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
+      "hash": "0xba7c187823dd1d1a0f5dc046d3de219fe4860c8bb5e0db83b43078c5c940283a",
+      "from": "0xbda0b36b346ac60e07965161a09aec1c484d4881",
       "block": 65
     },
     "carApproval": {
-      "hash": "0x141410391e76925b608bdcbb1a686f46697d6bdd26f15d85770bb7c16aeb5509",
-      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "hash": "0x726b3cc42ce744d396fc0482b18267a05479a8c5485bfa4823c9cafa2512da31",
+      "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
       "block": 67
     },
     "buyCar": {
-      "hash": "0x0edd690d773adc0f043a338ab7b416849354a7506a6c5b424e8efbd6d2ac89cb",
-      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "hash": "0x576c246f5f7193cc71acc5ca731bb66592d3f74ccfa20ec81754c7da39d778f7",
+      "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
       "block": 68
     }
   },
@@ -59,58 +59,58 @@
     "所选钱包锁定后退出签名状态，回到访客"
   ],
   "multiplayerScreens": {
-    "room": "3SA2FG",
+    "room": "T2MGWG",
     "drivers": [
       {
-        "address": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
-        "opponent": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
-        "speedKmh": 11,
+        "address": "0xBDA0B36b346Ac60E07965161A09Aec1C484d4881",
+        "opponent": "0x129f15DB50cCBA673Bd765096861c8e73c61b2DC",
+        "speedKmh": 12,
         "reconnected": false,
-        "paintApplied": 6,
-        "stickerApplied": 5,
-        "prize": 0,
-        "rank": "P6 / 8",
-        "race": "#result=0xb2138012f69e33d7a4d9a601389ebd8483307174673798dbeb2c433c8666a769",
+        "paintApplied": 5,
+        "stickerApplied": 20,
+        "prize": 22,
+        "rank": "P2 / 8",
+        "race": "#result=0x9cd0cd8ba395eda9207b74514131d71e88fd47f6d494b0046a3e6292762896d5",
         "paintReceipt": {
-          "hash": "0xa6fd29347341be683c0be21177dab4aa86cb7773a233f0e95925077e27a70117",
-          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
-          "block": 85
+          "hash": "0xdd85fc68a4a9ec704e06cf937c8e99f6ac2fd1bb8e11574d708881b4219ab0ef",
+          "from": "0xbda0b36b346ac60e07965161a09aec1c484d4881",
+          "block": 87
         },
         "caseReceipt": {
-          "hash": "0xb66b2b26b2c09f22eb5bd4848b180b4f156d6be4364ac564f387618cb418ebbd",
-          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
-          "block": 82
+          "hash": "0xfbee36039638ca4dbaceb83e27a72fd843fa934b11ad8c922778afab166acad5",
+          "from": "0xbda0b36b346ac60e07965161a09aec1c484d4881",
+          "block": 84
         },
         "stickerReceipt": {
-          "hash": "0x22d13e0c6493bc133234180d540e61e5ffbdcb97b116936ffe6afc549acca0a4",
-          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
-          "block": 87
+          "hash": "0x31f7ac3cdfdeb59a6ec34808b62b27d3300616351b1a344e2e53e935abc55191",
+          "from": "0xbda0b36b346ac60e07965161a09aec1c484d4881",
+          "block": 89
         }
       },
       {
-        "address": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
-        "opponent": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
-        "speedKmh": 12,
+        "address": "0x129f15DB50cCBA673Bd765096861c8e73c61b2DC",
+        "opponent": "0xBDA0B36b346Ac60E07965161A09Aec1C484d4881",
+        "speedKmh": 14,
         "reconnected": true,
         "paintApplied": 3,
-        "stickerApplied": 14,
-        "prize": 22,
-        "rank": "P7 / 8",
-        "race": "#result=0xb2138012f69e33d7a4d9a601389ebd8483307174673798dbeb2c433c8666a769",
+        "stickerApplied": 13,
+        "prize": 23,
+        "rank": "P1 / 8",
+        "race": "#result=0x9cd0cd8ba395eda9207b74514131d71e88fd47f6d494b0046a3e6292762896d5",
         "paintReceipt": {
-          "hash": "0x0b35cebad147bee1a8818bbc8ea90340a1df070e36e630e2696d09ff1fc7d4b0",
-          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
-          "block": 84
+          "hash": "0x05b96722d0954341cda53d70af10580dda72bffd140ba7c66255dba5feb66c9b",
+          "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
+          "block": 86
         },
         "caseReceipt": {
-          "hash": "0x9845a254055d41b988c543d5f970d43131131aabe264e545049078fab5171b32",
-          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
-          "block": 83
+          "hash": "0x4e83c4d736907be32677df4aa54db4d7490e8f186b5c174f43f5f27d5f63c06a",
+          "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
+          "block": 85
         },
         "stickerReceipt": {
-          "hash": "0xd9c7b8646bfd3246f65e94f97df58e1b73b1aa6f2994862d5e84ff0c91f36279",
-          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
-          "block": 86
+          "hash": "0x0ebeda69c2524d4cb6e80c7044aa32e6061ead5cc5d98ad862366e5d0dc6b6eb",
+          "from": "0x129f15db50ccba673bd765096861c8e73c61b2dc",
+          "block": 88
         }
       }
     ],
@@ -259,17 +259,17 @@
     }
   ],
   "funding": {
-    "recipient": "0x3fcB81109B53ceF7f414869BE70b0B5dE212516B",
+    "recipient": "0x4FBd57e0a82b3a8d5A9FC006c0f2875dF29F87Cf",
     "from": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
     "ether": "0.05",
     "CR": "500",
     "transfers": [
       {
-        "hash": "0x58c7df7858fcd697dcdf4655adc9147e710a1d00df363c0302e6a8446e8dbf72",
+        "hash": "0xe0c35c891d540d316972da93342130e91ffac609d8a5ff28f24b28adb7f9423a",
         "block": 69
       },
       {
-        "hash": "0x8dbf3834b7a853c62a5de6afabccb732edd1023e858ec987261f62f27c093c90",
+        "hash": "0x4d720f308a9dffe9fc740ec00e0ff352a46dd3f517a8d6e2fbe314fc302e266c",
         "block": 70
       }
     ],

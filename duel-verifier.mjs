@@ -30,7 +30,7 @@ export function validControls(keys, version = 4) {
 
 function validateManifest(m) {
   if (!m || !/^0x[0-9a-f]{64}$/.test(m.id) || !/^[0-9a-f]{64}$/.test(m.verifierHash) ||
-      ![4,5,6,CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
+      ![4,5,6,7,CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
       (m.physicsVersion >= 7 ? !validCourseId(m.courseId) : m.courseId !== undefined) ||
       m.seed < 0 || m.seed > 0xffffffff || m.initial?.step !== 0 ||
       !Array.isArray(m.players) || !validCapacity(m.players.length) ||
@@ -40,6 +40,7 @@ function validateManifest(m) {
   for (const player of m.players) {
     if (!player || typeof player.id !== 'string' || !player.id ||
         (m.physicsVersion === 4 ? player.carType !== undefined : !validCarType(player.carType,m.physicsVersion)) || !Array.isArray(player.config) ||
+        (m.physicsVersion>=8&&(!Array.isArray(player.grades)||player.grades.length!==4||player.grades.some(g=>!Number.isInteger(g)||g<0||g>3))) ||
         player.config.length !== 4 || !player.config.every(n => Number.isSafeInteger(n) && n >= 0) ||
         !Array.isArray(player.spec) || player.spec.length !== 3 ||
         player.spec.some((model, i) => ![i*2+1, i*2+2].includes(model))) throw Error('发车配置无效');
@@ -52,8 +53,8 @@ export function createDuelWorld(manifest) {
   // newRun selects the prerecorded AI profiles from the last four seed digits.
   const gridSeed = ((manifest.seed >>> 16) ^ (manifest.seed & 0xffff)).toString(16).padStart(4, '0');
   const botCount = 8 - manifest.players.length;
-  const cars = manifest.players.map(({id, config, spec, carType}, i) => {
-    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion, carType, manifest.courseId);
+  const cars = manifest.players.map(({id, config, spec, carType, grades}, i) => {
+    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion, carType, manifest.courseId, grades);
     car.x = manifest.initial.lanes[i];
     car.dnfStep = null;
     car.bots.length = botCount;
@@ -90,7 +91,10 @@ export function advanceDuel(world, logs, targetStep, withdrawals = []) {
       const log = logs[index];
       while (world.cursors[index] < log.length && log[world.cursors[index]][1] === world.step) {
         if (classified(car)) throw Error('记录包含完赛后或退赛后的输入');
-        car.keys = log[world.cursors[index]++].slice(2);
+        const keys=log[world.cursors[index]++].slice(2);
+        // A quick tap can arrive with its release in the same network batch.
+        if(car.physicsVersion>=8 && keys[3] && !car.keys[3] && !keys[1])car.nitroTap=true;
+        car.keys=keys;
       }
       if (!classified(car)) {
         // Every driver sees the same AI positions at the beginning of the tick.
@@ -129,6 +133,7 @@ export function duelFrame(world) {
     id: car.driver, d: car.d, x: car.x, v: car.v, t: car.t, yaw: car.yaw, steer: car.steer,
     gear: car.gear, rpm: car.rpm, done: car.done, dnfStep: car.dnfStep, rank: null,
     totalMs: car.done ? Math.round(car.sectors[1] * 1000) : null,
+    ...(car.physicsVersion >= 8 ? {nitroCooldownMs:car.nitroCooldownMs,nitroBurstMs:car.nitroBurstMs,grades:car.grades} : {}),
     ...(car.physicsVersion >= 5 ? {carType:car.carType, nitroMs:car.nitroMs, nitroActive:!!car.nitroActive} : {})
   }));
   // Stable grid order breaks a millisecond tie (and a live distance tie).

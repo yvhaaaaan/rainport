@@ -12,6 +12,7 @@
     "deploy": "node deploy.mjs",
     "deploy:sepolia": "node deploy-sepolia.mjs",
     "test": "node acceptance.mjs",
+    "test:balance": "node garage-balance-check.mjs",
     "test:multiplayer": "node ethereum-multiplayer-contract-check.mjs && node ethereum-multiplayer-http-check.mjs",
     "test:wallet": "node ethereum-wallet-check.mjs --browser"
   },

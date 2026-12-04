@@ -3,13 +3,13 @@
     "case": 1,
     "text": "按排名掉落，重开结算与重复抽取保持同一编号",
     "values": {
-      "race": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604",
+      "race": "0x08c946450dcc967d3894e5e691819cbc6de03c0a08d966894de7c6c93ebc452e",
       "rank": 1,
       "prize": 22,
-      "total": 84.75,
+      "total": 79.29,
       "receipt": {
-        "hash": "0xf7ab040f39e000f4c31777264b379ae788cd408765a9d9568bd844c8994a2f6f",
-        "block": 48,
+        "hash": "0xbf5409fd1e9d67a579da3d2506b5523a653d9cc91f439290d75c6e883084c2e7",
+        "block": 50,
         "status": 1
       },
       "count": 22
@@ -20,19 +20,19 @@
     "text": "装车后二跑，来源赛事与首次使用赛事分别可查",
     "values": {
       "prize": 22,
-      "origin": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604",
-      "firstUse": "0x724206ea893420e0ac6cd69465d727dd6403eaf24c1dd151b2deac9f5767051d",
+      "origin": "0x08c946450dcc967d3894e5e691819cbc6de03c0a08d966894de7c6c93ebc452e",
+      "firstUse": "0x125a633712da34c0768715c70f5014d1fb7055a01eaffe3e255c45b0c05c5817",
       "rank": 1,
       "sectors": [
-        44.397,
-        41.241
+        40.885,
+        37.562
       ],
       "fit": {
-        "hash": "0x3f7cf9da18240742949cce3401d4416c1c2e9423d4a283fa5d61e8a7b82d610b",
-        "block": 49,
+        "hash": "0xb659dc739560e68569553bd6bf1444ae6e99f8e49f392de4264eb1aea91df760",
+        "block": 51,
         "status": 1
       },
-      "traceSamples": 344
+      "traceSamples": 315
     }
   },
   {
@@ -41,17 +41,17 @@
     "values": {
       "serial": 7,
       "listing": {
-        "hash": "0xb784e7c7811d4935af66a3b0b92ce55e94ec6b8d5e24ebc31c96bb563c5fce4e",
-        "block": 54,
+        "hash": "0x7fdce55511af9e52e48a196a7f065d0a9fc49ab2bfa0d19e820e41540add9769",
+        "block": 56,
         "status": 1
       },
       "buy": {
-        "hash": "0x992c4b1ab81b2acbc25e910800de4617281ad5f76fadca1a497bdba0717d606d",
-        "block": 55,
+        "hash": "0xe3dd63658e544be015db2f27020b7ab8c7b7e0d112b69040c316c1583b579173",
+        "block": 57,
         "status": 1
       },
       "mountedOn": 5,
-      "originalLap": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604"
+      "originalLap": "0x08c946450dcc967d3894e5e691819cbc6de03c0a08d966894de7c6c93ebc452e"
     }
   },
   {
@@ -60,21 +60,21 @@
     "values": {
       "escrowDelta": 52,
       "bid": {
-        "hash": "0x6f7d4db334f87360486394ecb7171e4f4d9d0ca6501cdf496827879933b543dc",
-        "block": 57,
+        "hash": "0xbd78568f92b2c04a02cf9bf9588ec8a6f4a3de9a037b55bf4a620a64c8269169",
+        "block": 59,
         "status": 1
       },
       "filled": {
-        "hash": "0xcbacf4146f712b019f7aca204eb192d40c52f7cc90ce9a020f18f90cf39509dc",
-        "block": 60,
+        "hash": "0x256a38a7c8c7f8b7d2e415b408414c4e177cd7716ba144bac1f85052586363f7",
+        "block": 62,
         "status": 1
       },
       "price": 52,
       "excludedOrder": 9,
       "returned": 40,
       "refund": {
-        "hash": "0xacd5cb5a1536863c7324942cdbee71f055ae7819f4081aee781dc2414b29fd79",
-        "block": 62,
+        "hash": "0xe38c83c1a4059f75a5894ae8152ddcbf85dafff27edb998fb315922039e3639b",
+        "block": 64,
         "status": 1
       }
     }
@@ -90,15 +90,15 @@
         22
       ],
       "buyCar": {
-        "hash": "0xe70866d0d50ef3a90311506966d496c14f53c9672dc96ccf5723c64e140d80fc",
-        "block": 65,
+        "hash": "0x817758a7dd52c54dee871a7439a22d6de58fde9ec0dc20c6996ccd35a7a037a1",
+        "block": 67,
         "status": 1
       },
       "seller": 490,
       "buyer": -500,
       "fee": 10,
-      "race": "0xe175ddab0728cc99da99bda7da9dfe1992af0122649494de3157039490b101aa",
-      "total": 87.021
+      "race": "0xc4d0a3487604513bb08d773c0b9cedd3d2f5d17cf0e0c347e2557753a3f1361a",
+      "total": 80.263
     }
   },
   {
@@ -109,14 +109,14 @@
       "attempts": [
         {
           "ok": true,
-          "hash": "0x5f5799870fc55bed5df560c9dcfef44420bd318c4b6d33459682a6562a660641",
-          "block": 70,
+          "hash": "0xe6496b3dd3b91c5640b00c43c9fd8390665b6c3fef422f0fcef67ce4d97f3a66",
+          "block": 72,
           "status": 1
         },
         {
           "ok": false,
-          "hash": "0x4fae377fb2e1f51ade8430848292e012234b599d5aa53a3b28357fa1a359a2a6",
-          "block": 71,
+          "hash": "0x4bfacdfdad3d48330fb9d3e242ec451242836d6bb7aff29ec12690ca01e4fc5a",
+          "block": 73,
           "status": 0,
           "reason": "OrderClosed"
         }
@@ -135,15 +135,15 @@
     "values": {
       "tire": 3,
       "listed": {
-        "hash": "0x0c2fd46efbdaccba8cce7e727aa300515ff53c5876e8d97f11451e1877952dc1",
-        "block": 72,
+        "hash": "0x81f0290f1ef654f6d05343980b3c10ac178ea4f3cb3a1e4d6ba89ab9250eb7b0",
+        "block": 74,
         "status": 1
       },
       "detachRejection": {
         "reason": "CarListed",
         "receipt": {
-          "hash": "0x3176dce025b6526a37b757f6eb9caae0b66145194f16ada851d019cfbf151baa",
-          "block": 73,
+          "hash": "0x8b3eaa25fc47e497c3e3e4e5a643349f1ff22ecd3fce0c577a7a1fbe40c00998",
+          "block": 75,
           "status": 0,
           "reason": "CarListed"
         }
@@ -151,20 +151,20 @@
       "rejection": {
         "reason": "AssetListed",
         "receipt": {
-          "hash": "0x54d781364537180ec91775bf22cd21fb32be96fbb5a14026f53caf2c894bffaa",
-          "block": 74,
+          "hash": "0x6f5c831f663695b5b29017c08e7bebbf8161d55f15b8d4e8f27be6eaa03043a8",
+          "block": 76,
           "status": 0,
           "reason": "AssetListed"
         }
       },
       "cancelled": {
-        "hash": "0xaa1465e463231f1b0402e9b37d0decefd546d251a1fdd0a31245f3cf024e315c",
-        "block": 75,
+        "hash": "0x90d610c4ae543d7c2d1309ef4e03fe05d1f72954542e6c9c4d9d6b5954d67dad",
+        "block": 77,
         "status": 1
       },
       "relist": {
-        "hash": "0xe4cbfb7c3e89934218a0993f94872900b386d6f0008cb39af9c47432b23a9fa6",
-        "block": 77,
+        "hash": "0xe8ef311e54167269fd0bc90ca3f7f2e9805abef93d2ccae1d97cdaa9c4fe9875",
+        "block": 79,
         "status": 1
       }
     }

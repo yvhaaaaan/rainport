@@ -2,7 +2,7 @@
 
 ## 在同学各自的钱包之间成交
 
-1. 安装 Node.js 后运行 `start.cmd`。网页端口为 8790，RPC 端口为 8547。多人版合约、房间与回放存放在 `.evm-multiplayer/`。
+1. 安装 Node.js 后运行 `start.cmd`。网页端口为 8790，RPC 端口为 8547。多人版合约、房间与回放存放在 `.evm-garage-v8/`。
 2. 用装有 MetaMask 扩展的桌面浏览器打开 8790，在发车区或「钱包」点「连接 MetaMask」。首次使用时，在 MetaMask 手动添加网络「弯道档案本地链」，RPC 地址为 `http://127.0.0.1:8547`，链 ID 为 `31337`，代币符号为 `ETH`。连接后，游戏会核对账本并按当前地址读取库存。两位学生可以使用不同浏览器配置和各自生成的测试钱包。[MetaMask 自定义网络说明](https://support.metamask.io/networks-and-sidechains/managing-networks/verifying-custom-network-information/)
 3. 从课堂节点所在电脑运行 `node fund-local.mjs 学生公开钱包地址`。这会从本地的港务车队把该地址的测试 ETH 补至 0.05、CR 补至 500，并输出回执。也可以直接用借用车比赛，裁判支付领奖交易的 Gas。驾驶登录签名会绑定地址、游戏来源、链和合约。
 4. 卖方可以在市场按编号挂牌获得的部件。买方签名之前能核对编号和金额。首次支付需要在钱包里授权本次 CR 金额，授权充足时购买整车只需签一笔成交交易。钱包页面可撤销剩余额度。拒绝钱包弹窗后可重新核对订单。
@@ -66,17 +66,17 @@ npm start
 
 ## 贴纸宝箱与收藏
 
-新部署使用 `StickerCases(Archive, false)`。裁判在赛事结算后调用 `settleCase`，按「赛事编号＋车手地址」写入未抽中或待开箱。每个钱包首场有效结算保底，此后 50%。车主签署 `openStickerCase(赛事编号)` 后，20 款等概率揭晓一款，合约更新收藏位图。重复打开返回同一款，退赛无法领箱。两次判定分别以 `RAINPORT_STICKER_CASE_V1` 和 `RAINPORT_STICKER_CONTENTS_V1` 从已确认的赛事随机数派生，持有宝箱时即可自行复算。每箱绑定获奖钱包。
+新部署使用 `StickerCases(Archive, false)`。裁判在赛事结算后调用 `settleCase`，按「赛事编号＋车手地址」写入未抽中或待开箱。每场有效结算独立以 5% 的概率掉落宝箱。车主签署 `openStickerCase(赛事编号)` 后，20 款等概率揭晓一款，合约更新收藏位图。重复打开返回同一款，退赛无法领箱。两次判定分别以 `RAINPORT_STICKER_CASE_V2` 和 `RAINPORT_STICKER_CONTENTS_V1` 从已确认的赛事随机数派生，持有宝箱时即可自行复算。每箱绑定获奖钱包。
 
 `caseState` 依序以 0–3 表示未结算、未掉箱、待开启、已开启。`casesOf(车手, 起始序号)` 每页最多返回 64 个箱子及其开出款式（0 表示未开启）。`raceSticker` 可核对已开启的结果，`collection` 的第 1–20 位记录已解锁图案。签名调用 `applySticker(底盘编号, 款式)` 装贴；底盘 0 是借用车，款式 0 用于移除。
 
-已有四款版本的本地链在启动时自动升级。已有外部网络部署时，由裁判钱包部署 `StickerCases(原 Archive, true)`，在清单中同时保留原 `StickerShop` 并加入 `StickerCases` 地址，用同一裁判钱包启动服务一次。服务读取新合约部署前一个区块为止的旧合约事件，分批复制钱包收藏、借用车和自有车装贴，再永久关闭迁移入口。中断可按同一快照重试。旧款沿用编号 1–4，旧赛事仍可核对原始奖励。
+通过 `RAINPORT_DATA` 指向已有四款贴纸版本的本地账本时，服务会补部署贴纸宝箱合约并迁移收藏。已有 20 款宝箱合约继续按原合约的掉率结算。新的 5% 掉率和含车架的奖池已部署在新版默认的独立测试账本。已有外部网络部署时，由裁判钱包部署 `StickerCases(原 Archive, true)`，在清单中同时保留原 `StickerShop` 并加入 `StickerCases` 地址，用同一裁判钱包启动服务一次。服务读取新合约部署前一个区块为止的旧合约事件，分批复制钱包收藏、借用车和自有车装贴，再永久关闭迁移入口。中断可按同一快照重试。旧款沿用编号 1–4，旧赛事仍可核对原始奖励。
 
 ## 已运行的专项验收
 
 - [多人合约与独立奖励](evidence/ethereum-multiplayer-contract.json) · [同场比赛、按车手核验与整车交割](evidence/ethereum-multiplayer-http.json)
 
-- [七项比赛与交易验收](evidence/ethereum-acceptance/checks.json) · [77 笔本地节点原始回执](evidence/ethereum-acceptance/node-receipts.json)
+- [七项比赛与交易验收](evidence/ethereum-acceptance/checks.json) · [79 笔本地节点原始回执](evidence/ethereum-acceptance/node-receipts.json)
 - [个人钱包验收](evidence/ethereum-wallet.json) · [独立成交验单](evidence/ethereum-independent-sale.json)
 - [按驾驶输入复算、篡改检测与备份恢复](evidence/ethereum-proof.json)
 - [链上元数据与撮合 Gas 对照](evidence/ethereum-market-metadata.json)

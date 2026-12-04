@@ -10,6 +10,7 @@ export const legacyDuelHash = '9d8474c1eb4dc6acd8b9b197e6fc3dc0d0f1806ffe0e26987
 export const previousIndividualHash = '2d8eebd33d1d2de1e861e08a3c2b247d021370833bce3f77c6966a11988572ea';
 export const archivedIndividualHashes = Object.freeze({4:previousIndividualHash,
   5:'e346dd5281e614f7f2177d2ee92bb444b46144e0bfbb1e09224e2f05cf1c005d',
+  7:'8ffc01f47691b06309d933cf6351ebcd8213f82f6b9ad63c6bc423718862751e',
   6:'40b2adf1e517f58b8ad6878480d2a600bd8c73df818259ebc42e6444f422cd96'});
 
 // The browser hashes and imports these exact bytes. Bundle all transitive physics

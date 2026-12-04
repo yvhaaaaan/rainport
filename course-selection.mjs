@@ -22,7 +22,7 @@ export function coursePicker(available,selected,locked=false){
   return '<fieldset class="course-picker"'+(locked?' disabled':'')+'><legend>'+(locked?'本场地图（已锁定）':'选择地图')+'</legend>'+
     '<div class="course-options">'+options+'</div></fieldset>';
 }
-export function coursePoolRows(id){
+export function coursePoolRows(id,withFrames=true){
   return courseById(id).pools.map((pool,i)=>'<div class="row"><b>'+rarity[i]+'</b><span>'+
-    pool.map(m=>models[m]).join(' / ')+'</span></div>').join('');
+    pool.filter(m=>withFrames||m!==0).map(m=>m===0?'H01 潮汐车架':models[m]).join(' / ')+'</span></div>').join('');
 }

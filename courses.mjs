@@ -1,14 +1,14 @@
 // Distances and sector lines use metres along the road centreline.
 export const COURSES={
  rainport:{id:'rainport',name:'雨港',length:3780,split:1820,sectors:['港区湿弯','沿岸直道'],
-  description:'穿过港区的潮湿弯道，在跨海桥后的沿岸直道全力加速。',poolVersion:1,
-  pools:[[1,3,5,4],[4,2,6],[4,2,6],[4,2,6]]},
+  description:'穿过港区的潮湿弯道，在跨海桥后的沿岸直道全力加速。',poolVersion:4,
+  pools:[[1,3,5,4,0],[4,2,6,0],[4,2,6,0],[4,2,6,0]]},
  quarry:{id:'quarry',name:'赤岩采石场',length:3240,split:1460,sectors:['采坑回头弯','赤岩出坑坡'],
-  description:'沿采石台阶切入长回头弯，再从碎石场的宽弧和运输直道驶出。',poolVersion:2,
-  pools:[[1,3],[2,3],[2,3],[2,3]]},
+  description:'沿采石台阶切入长回头弯，再从碎石场的宽弧和运输直道驶出。',poolVersion:5,
+  pools:[[1,3,0],[2,3,0],[2,3,0],[2,3,0]]},
  alpine:{id:'alpine',name:'云岭山道',length:4360,split:2260,sectors:['云杉连续弯','山脊下坡'],
-  description:'在云杉林中衔接左右弯，过山脊后沿长弧下坡，在山口找准出弯位置。',poolVersion:3,
-  pools:[[4,5],[4,6],[4,6],[4,6]]},
+  description:'在云杉林中衔接左右弯，过山脊后沿长弧下坡，在山口找准出弯位置。',poolVersion:6,
+  pools:[[4,5,0],[4,6,0],[4,6,0],[4,6,0]]},
 };
 
 export const validCourseId=id=>typeof id==='string'&&Object.hasOwn(COURSES,id);

@@ -172,8 +172,8 @@ var COURSES = {
     split: 1820,
     sectors: ["港区湿弯", "沿岸直道"],
     description: "穿过港区的潮湿弯道，在跨海桥后的沿岸直道全力加速。",
-    poolVersion: 1,
-    pools: [[1, 3, 5, 4], [4, 2, 6], [4, 2, 6], [4, 2, 6]]
+    poolVersion: 4,
+    pools: [[1, 3, 5, 4, 0], [4, 2, 6, 0], [4, 2, 6, 0], [4, 2, 6, 0]]
   },
   quarry: {
     id: "quarry",
@@ -182,8 +182,8 @@ var COURSES = {
     split: 1460,
     sectors: ["采坑回头弯", "赤岩出坑坡"],
     description: "沿采石台阶切入长回头弯，再从碎石场的宽弧和运输直道驶出。",
-    poolVersion: 2,
-    pools: [[1, 3], [2, 3], [2, 3], [2, 3]]
+    poolVersion: 5,
+    pools: [[1, 3, 0], [2, 3, 0], [2, 3, 0], [2, 3, 0]]
   },
   alpine: {
     id: "alpine",
@@ -192,8 +192,8 @@ var COURSES = {
     split: 2260,
     sectors: ["云杉连续弯", "山脊下坡"],
     description: "在云杉林中衔接左右弯，过山脊后沿长弧下坡，在山口找准出弯位置。",
-    poolVersion: 3,
-    pools: [[4, 5], [4, 6], [4, 6], [4, 6]]
+    poolVersion: 6,
+    pools: [[4, 5, 0], [4, 6, 0], [4, 6, 0], [4, 6, 0]]
   }
 };
 var validCourseId = (id) => typeof id === "string" && Object.hasOwn(COURSES, id);
@@ -320,13 +320,15 @@ function simulateRival(i, seed) {
   return [...splitTimes(r), distances, lanes];
 }
 var NITRO_CAPACITY_MS = 5e3;
-var CURRENT_PHYSICS_VERSION = 7;
+var NITRO_COOLDOWN_MS = 12e3;
+var NITRO_BURST_MS = 3e3;
+var CURRENT_PHYSICS_VERSION = 8;
 function validCarType(type, version = CURRENT_PHYSICS_VERSION) {
   if (version === 4) return type === "gt";
   if (version === 5) return type === "gt" || type === "rally";
-  return (version === 6 || version === 7) && isCarType(type);
+  return (version === 6 || version === 7 || version === 8) && isCarType(type);
 }
-function newRun(ms, id, driver, config, spec, version = CURRENT_PHYSICS_VERSION, carType = "gt", courseId = "rainport") {
+function newRun(ms, id, driver, config, spec, version = CURRENT_PHYSICS_VERSION, carType = "gt", courseId = "rainport", grades = [0, 0, 0, 0]) {
   if (!validCourseId(courseId) || version < 7 && courseId !== "rainport") throw Error("赛道无效");
   const seed = parseInt(id.slice(-4), 16) || 0;
   const setup = version === 1 ? simulateLegacyRival : version === 2 ? simulateRival : newRival;
@@ -337,6 +339,12 @@ function newRun(ms, id, driver, config, spec, version = CURRENT_PHYSICS_VERSION,
     if (!validCarType(carType, version)) throw Error("车型无效");
     Object.assign(car, { physicsVersion: version, carType, keys: [0, 0, 0, 0], nitroMs: NITRO_CAPACITY_MS, nitroActive: false });
     car.trace = [[0, 0, 0, 0, 0, 0, 0, 0, 0, [], NITRO_CAPACITY_MS, 0]];
+  }
+  if (version >= 8) {
+    car.grades = [...grades];
+    car.tune = buildTune(spec, grades);
+    Object.assign(car, { nitroMs: 0, nitroCooldownMs: NITRO_COOLDOWN_MS, nitroBurstMs: 0, nitroPressed: false });
+    car.trace[0][10] = 0;
   }
   if (version >= 7) car.courseId = courseId;
   return { ...car, ms, id, driver, config: [...config], bots, rivalDelay: bots.map(() => 0), inputs: [] };
@@ -521,12 +529,31 @@ var partDynamics = {
   5: { downforce: 0.53, drag: 0.52 },
   6: { downforce: 2.15, drag: 0.99 }
 };
+function gradedPart(model, edition = 0) {
+  const base = partDynamics[model], g = edition;
+  if (model === 0) return { weightReduction: 0.025 * g };
+  if (model <= 2) return { peakTorque: Math.round(base.peakTorque * (1.25 + 0.15 * g)) };
+  if (model <= 4) return { wetFriction: base.wetFriction + 0.037 * g, dryFriction: 1.01 + 0.033 * g };
+  return { downforce: base.downforce * (1 + 0.12 * g), drag: base.drag * (0.83 - 0.042 * g) };
+}
+function buildTune(spec, grades = [0, 0, 0, 0]) {
+  const [frame, engine, tire, wing] = grades;
+  const topKmh = (spec[0] === 2 ? 220 : 198) + 7 * engine + 2 * frame + wing - (spec[2] === 6 ? 3 : 0);
+  const gearing = 6200 * (2 * Math.PI * 0.326) * 3.6 / (60 * 0.9 * topKmh);
+  return { topKmh, gearing, ...gradedPart(0, frame), ...gradedPart(spec[0], engine), ...gradedPart(spec[1], tire), ...gradedPart(spec[2], wing) };
+}
+var roadChassis = {
+  gt: { ...raceCar, mass: 1210, inertia: 1620, aero: 3, cg: 0.38, braking: 1.22, frontStiffness: 87500, rearStiffness: 109e3 },
+  rally: { ...chassisDynamics.rally, aero: 2.8, cg: 0.37, braking: 1.22, frontStiffness: 87e3, rearStiffness: 108e3 },
+  classic: { ...chassisDynamics.classic, inertia: 1580, cg: 0.39, driveFront: 0.1, driveRear: 0.9, aero: 2.85, braking: 1.2, frontStiffness: 85500, rearStiffness: 11e4 },
+  prototype: chassisDynamics.prototype
+};
 var curvature = (d, courseId) => 39e-4 * curve(d, courseId);
 var wheelbase = raceCar.frontArm + raceCar.rearArm;
 var wheelLimit = (v) => 0.54 / (1 + (v / 11.4) ** 1.8);
 var ratio = [0, 3.2, 2.16, 1.6, 1.29, 1.08, 0.9];
 var finalDrive = (spec, carType) => (spec[0] === 2 ? 4.3 : 4.86) * (carType === "rally" ? 1.065 : 1);
-var wheelRpm = (v, g, spec, carType) => v / (2 * Math.PI * 0.326) * 60 * ratio[g] * finalDrive(spec, carType);
+var wheelRpm = (v, g, spec, carType, gearing = finalDrive(spec, carType)) => v / (2 * Math.PI * 0.326) * 60 * ratio[g] * gearing;
 function dynamicCar(spec) {
   return {
     ...roadCar(spec),
@@ -561,15 +588,18 @@ function pilotTargets(r, lane) {
   return { steer: clamp(desiredWheel / wheelLimit(r.v), -1, 1), speed };
 }
 function dynamicSubstep(r, h) {
-  const chassis = r.physicsVersion >= 5 ? chassisDynamics[r.carType] : raceCar;
-  const { mass, inertia, frontArm, rearArm, cg, gravity } = chassis;
+  const tune = r.tune;
+  const chassis = tune ? roadChassis[r.carType] : r.physicsVersion >= 5 ? chassisDynamics[r.carType] : raceCar;
+  const mass = chassis.mass * (1 - (tune?.weightReduction ?? 0));
+  const { inertia, frontArm, rearArm, cg, gravity } = chassis;
   const [engine, tire, wing] = r.spec;
   const u = r.v, side = r.bodySideSpeed;
   const wet = surfaceWetness(r.d, r.courseId);
   const kerb = clamp((Math.abs(r.x) * trackHalfWidth - 5.83) / 0.77, 0, 1);
-  const wingSpec = partDynamics[wing === 6 ? 6 : 5];
-  const wetGrip = partDynamics[tire === 4 ? 4 : 3].wetFriction + chassis.wetBonus;
-  const mu = (0.99 + wet * (wetGrip - 0.99)) * (1 - 0.26 * kerb);
+  const wingSpec = tune ?? partDynamics[wing === 6 ? 6 : 5];
+  const wetGrip = (tune ?? partDynamics[tire === 4 ? 4 : 3]).wetFriction + chassis.wetBonus;
+  const dryGrip = tune?.dryFriction ?? 0.99;
+  const mu = (dryGrip + wet * (wetGrip - dryGrip)) * (1 - 0.26 * kerb);
   const downforce = wingSpec.downforce * chassis.aero * u * u;
   const fz = mass * gravity + downforce;
   const frontLoad = clamp(fz * rearArm / wheelbase - mass * cg * r.previousAx / wheelbase, 0.25 * fz, 0.78 * fz);
@@ -579,11 +609,25 @@ function dynamicSubstep(r, h) {
   const atSpeed = Math.max(u, 3);
   const frontSlip = steerAngle - Math.atan2(side + frontArm * r.yawRate, atSpeed);
   const rearSlip = -Math.atan2(side - rearArm * r.yawRate, atSpeed);
-  const rpm = Math.max(1e3, wheelRpm(u, r.gear, r.spec, r.carType));
-  const torque = partDynamics[engine === 2 ? 2 : 1].peakTorque * (0.77 + 0.23 * Math.exp(-((rpm - 4550) ** 2) / 62e5));
+  const rpm = Math.max(1e3, wheelRpm(u, r.gear, r.spec, r.carType, tune?.gearing));
+  const torque = (tune ?? partDynamics[engine === 2 ? 2 : 1]).peakTorque * (0.77 + 0.23 * Math.exp(-((rpm - 4550) ** 2) / 62e5));
   const gas = r.physicsVersion >= 4 && r.keys[1] ? 0 : r.throttle;
-  let output = torque * ratio[r.gear] * finalDrive(r.spec, r.carType) * 0.9 / 0.326 * clamp((6380 - rpm) / 380, 0, 1) * gas * (r.shiftTime > 0 ? 0.18 : 1);
-  if (r.physicsVersion >= 5) {
+  let output = torque * ratio[r.gear] * (tune?.gearing ?? finalDrive(r.spec, r.carType)) * 0.9 / 0.326 * clamp((6380 - rpm) / 380, 0, 1) * gas * (r.shiftTime > 0 ? 0.18 : 1);
+  if (tune) {
+    const pressed = Boolean(r.keys[3]), dt = Math.round(h * 1e3);
+    if (!r.nitroBurstMs && r.nitroCooldownMs > 0) r.nitroCooldownMs = Math.max(0, r.nitroCooldownMs - dt);
+    const activated = r.nitroTap || pressed && !r.nitroPressed;
+    r.nitroTap = false;
+    if (activated && !r.keys[1] && !r.nitroCooldownMs && !r.nitroBurstMs) r.nitroBurstMs = NITRO_BURST_MS;
+    r.nitroPressed = pressed;
+    r.nitroActive = r.nitroBurstMs > 0 && !r.keys[1];
+    if (r.nitroBurstMs) {
+      if (r.nitroActive) output += 9500 * clamp((tune.topKmh / 3.6 + 12 - u) / 2, 0, 1);
+      r.nitroBurstMs = r.keys[1] ? 0 : Math.max(0, r.nitroBurstMs - dt);
+      if (!r.nitroBurstMs) r.nitroCooldownMs = NITRO_COOLDOWN_MS;
+    }
+    r.nitroMs = r.nitroBurstMs ? Math.round(NITRO_CAPACITY_MS * r.nitroBurstMs / NITRO_BURST_MS) : Math.round(NITRO_CAPACITY_MS * (1 - r.nitroCooldownMs / NITRO_COOLDOWN_MS));
+  } else if (r.physicsVersion >= 5) {
     r.nitroActive = r.keys[3] === 1 && !r.keys[1] && r.nitroMs >= 10;
     if (r.nitroActive) {
       r.nitroMs -= 10;
@@ -661,7 +705,7 @@ function dynamicSubstep(r, h) {
 }
 function steerInput(r, key, h) {
   if (!(r.physicsVersion >= 4)) return approach(r.steer, key, h * (key ? 2.7 : 4.1));
-  const steeringGain = r.carType === "classic" ? 0.62 + 0.32 * Math.abs(r.steer) : r.carType === "rally" ? 1.23 : 1;
+  const steeringGain = r.tune ? { gt: 0.98, rally: 1.03, classic: 0.96, prototype: 1 }[r.carType] : r.carType === "classic" ? 0.62 + 0.32 * Math.abs(r.steer) : r.carType === "rally" ? 1.23 : 1;
   const turnRate = (3.6 + clamp(1 - r.v / 30, 0, 1)) * steeringGain;
   if (key === 0) return approach(r.steer, 0, 7.5 * h);
   if (r.steer * key < 0) {
@@ -676,7 +720,7 @@ function dynamicTick(r, dt = DT, substeps = 5) {
   const before = r.d, v0 = r.v;
   r.impact = Math.max(0, r.impact - dt * 2.25);
   r.shiftTime = Math.max(0, r.shiftTime - dt);
-  const rpm = wheelRpm(r.v, r.gear, r.spec, r.carType);
+  const rpm = wheelRpm(r.v, r.gear, r.spec, r.carType, r.tune?.gearing);
   if (r.shiftTime === 0) {
     if (r.gear < 6 && rpm > 5960) {
       r.gear++;
@@ -707,7 +751,7 @@ function dynamicTick(r, dt = DT, substeps = 5) {
   r.d = Math.min(length, before + distanceAdvanced);
   r.accel = (r.v - v0) / dt;
   r.groundSpeed = Math.hypot(r.v, r.bodySideSpeed);
-  r.rpm = Math.round(Math.max(1020 + r.throttle * 280, wheelRpm(r.v, r.gear, r.spec, r.carType)));
+  r.rpm = Math.round(Math.max(1020 + r.throttle * 280, wheelRpm(r.v, r.gear, r.spec, r.carType, r.tune?.gearing)));
   for (const line of [split, length]) if (before < line && line <= r.d) r.sectors.push(+(r.t + dt * (line - before) / distanceAdvanced).toFixed(3));
   r.t = +(r.t + dt).toFixed(3);
   r.done = r.d >= length;
@@ -786,9 +830,9 @@ function validControls(keys, version = 4) {
   return Array.isArray(keys) && keys.length === (version >= 5 ? 4 : 3) && [0, 1].includes(keys[0]) && [0, 1].includes(keys[1]) && [-1, 0, 1].includes(keys[2]) && (version < 5 || [0, 1].includes(keys[3]));
 }
 function validateManifest(m) {
-  if (!m || !/^0x[0-9a-f]{64}$/.test(m.id) || !/^[0-9a-f]{64}$/.test(m.verifierHash) || ![4, 5, 6, CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) || (m.physicsVersion >= 7 ? !validCourseId(m.courseId) : m.courseId !== void 0) || m.seed < 0 || m.seed > 4294967295 || m.initial?.step !== 0 || !Array.isArray(m.players) || !validCapacity(m.players.length) || m.finishPolicy !== "individual-v1" && (m.physicsVersion >= 5 || m.finishPolicy !== void 0) || !Array.isArray(m.initial.lanes) || m.initial.lanes.length !== m.players.length || startingLanes(m.players.length).some((x, i) => x !== m.initial.lanes[i])) throw Error("无法识别本场发车规则");
+  if (!m || !/^0x[0-9a-f]{64}$/.test(m.id) || !/^[0-9a-f]{64}$/.test(m.verifierHash) || ![4, 5, 6, 7, CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) || (m.physicsVersion >= 7 ? !validCourseId(m.courseId) : m.courseId !== void 0) || m.seed < 0 || m.seed > 4294967295 || m.initial?.step !== 0 || !Array.isArray(m.players) || !validCapacity(m.players.length) || m.finishPolicy !== "individual-v1" && (m.physicsVersion >= 5 || m.finishPolicy !== void 0) || !Array.isArray(m.initial.lanes) || m.initial.lanes.length !== m.players.length || startingLanes(m.players.length).some((x, i) => x !== m.initial.lanes[i])) throw Error("无法识别本场发车规则");
   for (const player of m.players) {
-    if (!player || typeof player.id !== "string" || !player.id || (m.physicsVersion === 4 ? player.carType !== void 0 : !validCarType(player.carType, m.physicsVersion)) || !Array.isArray(player.config) || player.config.length !== 4 || !player.config.every((n) => Number.isSafeInteger(n) && n >= 0) || !Array.isArray(player.spec) || player.spec.length !== 3 || player.spec.some((model, i) => ![i * 2 + 1, i * 2 + 2].includes(model))) throw Error("发车配置无效");
+    if (!player || typeof player.id !== "string" || !player.id || (m.physicsVersion === 4 ? player.carType !== void 0 : !validCarType(player.carType, m.physicsVersion)) || !Array.isArray(player.config) || m.physicsVersion >= 8 && (!Array.isArray(player.grades) || player.grades.length !== 4 || player.grades.some((g) => !Number.isInteger(g) || g < 0 || g > 3)) || player.config.length !== 4 || !player.config.every((n) => Number.isSafeInteger(n) && n >= 0) || !Array.isArray(player.spec) || player.spec.length !== 3 || player.spec.some((model, i) => ![i * 2 + 1, i * 2 + 2].includes(model))) throw Error("发车配置无效");
   }
   if (new Set(m.players.map((p) => p.id)).size !== m.players.length) throw Error("参赛车手重复");
 }
@@ -796,8 +840,8 @@ function createDuelWorld(manifest) {
   validateManifest(manifest);
   const gridSeed = (manifest.seed >>> 16 ^ manifest.seed & 65535).toString(16).padStart(4, "0");
   const botCount = 8 - manifest.players.length;
-  const cars = manifest.players.map(({ id, config, spec, carType }, i) => {
-    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion, carType, manifest.courseId);
+  const cars = manifest.players.map(({ id, config, spec, carType, grades }, i) => {
+    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion, carType, manifest.courseId, grades);
     car.x = manifest.initial.lanes[i];
     car.dnfStep = null;
     car.bots.length = botCount;
@@ -834,7 +878,9 @@ function advanceDuel(world, logs, targetStep, withdrawals = []) {
       const log = logs[index];
       while (world.cursors[index] < log.length && log[world.cursors[index]][1] === world.step) {
         if (classified(car)) throw Error("记录包含完赛后或退赛后的输入");
-        car.keys = log[world.cursors[index]++].slice(2);
+        const keys = log[world.cursors[index]++].slice(2);
+        if (car.physicsVersion >= 8 && keys[3] && !car.keys[3] && !keys[1]) car.nitroTap = true;
+        car.keys = keys;
       }
       if (!classified(car)) {
         car.rivalDelay = [...world.delays];
@@ -890,6 +936,7 @@ function duelFrame(world) {
     dnfStep: car.dnfStep,
     rank: null,
     totalMs: car.done ? Math.round(car.sectors[1] * 1e3) : null,
+    ...car.physicsVersion >= 8 ? { nitroCooldownMs: car.nitroCooldownMs, nitroBurstMs: car.nitroBurstMs, grades: car.grades } : {},
     ...car.physicsVersion >= 5 ? { carType: car.carType, nitroMs: car.nitroMs, nitroActive: !!car.nitroActive } : {}
   }));
   const grid = [...drivers.filter((driver) => driver.dnfStep === null), ...bots];

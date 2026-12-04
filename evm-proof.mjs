@@ -75,7 +75,7 @@ export async function verifyProof({archive,chainId,summary,replay},provider,trus
   const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256[4]','uint16','uint16'],[config,g.odds,g.pool]));
   if(!eq(config,summary.config)||!eq(config,replay.config)||cfg!==g.configHash||
      summary.odds!==Number(g.odds)||summary.pool!==Number(g.pool)||
-     (replay.physicsVersion>=7&&(courseById(replay.courseId).poolVersion!==summary.pool||replay.courseId!==summary.courseId)))
+     (replay.physicsVersion>=7&&((courseById(replay.courseId).poolVersion-1)%3!==(summary.pool-1)%3||replay.courseId!==summary.courseId)))
     throw Error('配置或奖池与发车记录不符');
   const spec=config[0]?await Promise.all(config.slice(1).map(async id=>Number((await contract.asset(id)).model))):[1,3,5];
   if(!eq(spec,summary.spec))throw Error('驾驶参数与部件链上型号不一致');
@@ -93,6 +93,10 @@ export async function verifyProof({archive,chainId,summary,replay},provider,trus
         throw Error('车手配置与该席位的链上发车记录不符');
       const models=mine?spec:!player.config[0]?[1,3,5]:
         await Promise.all(player.config.slice(1).map(async id=>Number((await contract.asset(id)).model)));
+      if(manifest.physicsVersion>=8){
+        const grades=player.config[0]?await Promise.all(player.config.map(async id=>Number((await contract.asset(id)).edition))):[0,0,0,0];
+        if(!eq(grades,player.grades))throw Error('参赛品质与链上部件不符');
+      }
       if(!eq(models,player.spec))throw Error('参赛车手的部件规格与链上型号不符');
     }));
     const snapshot=multiplayerReport(manifest,logs,withdrawals,summary.address);
@@ -100,6 +104,10 @@ export async function verifyProof({archive,chainId,summary,replay},provider,trus
        snapshot.totalMs!==Math.round(summary.total*1000)||snapshot.rank!==summary.rank)throw Error('联机回放与独立复算不一致');
     result={rank:snapshot.rank,totalMs:snapshot.totalMs,sectors:snapshot.sectors,inputCount:snapshot.inputCount};
   }else if(locked){
+    if(replay.physicsVersion>=8){
+      const grades=config[0]?await Promise.all(config.map(async id=>Number((await contract.asset(id)).edition))):[0,0,0,0];
+      if(!eq(grades,replay.grades)||!eq(grades,summary.grades))throw Error('车架或部件品质未通过核对');
+    }
     const rules=replay.rules;
     if(!rules||digestJSON(rules)!==commitment||rules.format!=='rainport-solo-v1'||
        rules.physicsVersion!==replay.physicsVersion||rules.carType!==replay.carType||rules.carType!==summary.carType||
@@ -115,8 +123,8 @@ export async function verifyProof({archive,chainId,summary,replay},provider,trus
     randomness={source:draw.sourceAddress,requestId:String(draw.requestId),ready:draw.ready};
     if(Number(g.stage)===3){
       if(!draw.ready||!draw.requestId)throw Error('已领奖的比赛缺少随机数');
-      const roll=Number(draw.word%10000n),pick=Number(draw.word/10000n%12n);
-      const expected=drop(result.rank,roll,pick,summary.courseId);
+      const roll=Number(draw.word%10000n),pick=draw.word/10000n;
+      const expected=drop(result.rank,roll,pick,summary.courseId,summary.pool);
       if(Boolean(expected)!==Boolean(g.prize))throw Error('掉落结果与公开概率不一致');
       if(expected){
         const a=await contract.asset(g.prize);

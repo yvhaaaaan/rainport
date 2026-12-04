@@ -19,8 +19,8 @@ function makeStrip(race, part, stopIndex, length) {
   }
   return Array.from({length}, (_, i) => {
     if(i===stopIndex)return {part,box:race.stickerCase>=2};
-    const sample=drop(race.rank,Math.floor(next()*10000),Math.floor(next()*12000),race.courseId);
-    return {part:sample?{...sample,previewVariant:i%3}:null,box:!!race.stickerCase&&next()<.5};
+    const sample=drop(race.rank,Math.floor(next()*10000),Math.floor(next()*12000),race.courseId,race.pool);
+    return {part:sample?{...sample,previewVariant:i%3}:null,box:!!race.stickerCase&&next()<(race.stickerCaseRate??50)/100};
   });
 }
 
@@ -39,7 +39,7 @@ function makeCard({part,box}) {
     visual = document.createElement('img');
     const variant=part.previewVariant??partVariant(part.id);
     visual.src = partThumbnail(part.model,variant);
-    type.textContent+=' · '+partStyles[part.model][variant];
+    type.textContent+=part.model?' · '+partStyles[part.model][variant]:' · 车架';
     visual.alt = '';
     visual.draggable = false;
   } else if(box){
@@ -131,7 +131,7 @@ export function mountRewardReel(host, {race, part, onReveal, sound}) {
     winner.classList.add('is-winner');
     if (part) winner.querySelector('strong').append(' #' + String(part.id).padStart(3, '0'));
     const awardedFinish=race.paintReward&&paintFinishes[race.paintReward];
-    panel.querySelector('.reward-caption').textContent = (part ? '获得部件' : '本场未掉落部件')+
+    panel.querySelector('.reward-caption').textContent = (part ? (part.model?'获得部件':'获得车架') : '本场未掉落部件')+
       (awardedFinish?' · 完赛车漆「'+awardedFinish.name+'」':'')+
       (race.stickerCase>=2?' · 获得贴纸宝箱 × 1':race.stickerReward?' · 贴纸「'+stickerDesigns[race.stickerReward].name+'」':'');
     sound?.(part||race.stickerCase>=2?'win':'empty');

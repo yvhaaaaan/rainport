@@ -8,8 +8,20 @@ async function runSeven(h){
  assert(again.prize===first.prize&&(await state('A')).assets.length===before,'重复结算改变奖励');
  keep(1,'按排名掉落，重开结算与重复抽取保持同一编号',{race:first.id,rank:first.rank,prize:first.prize,total:first.total,receipt:repeated,count:before});
  let s=await state('A'),p=s.assets.find(a=>a.id===first.prize);
- const fitted=await act('A','fit',[1,Math.ceil(p.model/2)-1,p.id]);
- const second=await race('A',1);s=await state('A');let pr=s.assets.find(a=>a.id===p.id);
+ let fitted;
+ const chassis=p.model===0?p.id:1;
+ async function moveSetup(from,to){
+  const receipts=[];
+  for(const [slot,id] of first.config.slice(1).entries()){
+   await act('A','fit',[from,slot,0]);
+   receipts.push(await act('A','fit',[to,slot,id]));
+  }
+  return receipts;
+ }
+ if(chassis===1)fitted=await act('A','fit',[1,Math.ceil(p.model/2)-1,p.id]);
+ else fitted=await moveSetup(1,chassis);
+ const second=await race('A',chassis);s=await state('A');let pr=s.assets.find(a=>a.id===p.id);
+ if(chassis!==1)await moveSetup(chassis,1);
  assert(pr.origin===first.id&&pr.originRank===first.rank&&pr.first===s.address,'掉落来源不符');
  assert(!first.config.includes(p.id)&&second.config.includes(p.id),'使用记录错误');
  const ghost=await replay(second.id);assert(ghost.trace.length>10,'回放轨迹缺失');

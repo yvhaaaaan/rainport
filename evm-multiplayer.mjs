@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {createDuelRooms,loadDuelVerifier} from './duel-rooms.mjs';
+import {archivedIndividualHashes,createDuelRooms,loadDuelVerifier} from './duel-rooms.mjs';
 import * as rules from './fabric/chaincode/verifiers/individual-v1.mjs';
 
 const addressPattern = /^0x[0-9a-f]{40}$/i;
@@ -28,7 +28,7 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,loanerPaint
     if (!Number.isSafeInteger(carId) || carId < 0) throw Error('参赛底盘编号无效');
     if (carId === 0) {
       const [paint,sticker]=await Promise.all([loanerPaint?.(id)??0,loanerSticker?.(id)??0]);
-      return {config:[0,0,0,0],spec:[1,3,5],paint:Number(paint),sticker:Number(sticker)};
+      return {config:[0,0,0,0],spec:[1,3,5],grades:[0,0,0,0],paint:Number(paint),sticker:Number(sticker)};
     }
     const car = await asset(carId);
     if (!car || car.model !== 0 || !sameAddress(car.owner,id) || car.lock ||
@@ -37,7 +37,7 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,loanerPaint
     const parts = await Promise.all(car.parts.map(asset));
     if (parts.some((p,slot)=>!p || !sameAddress(p.owner,id) || p.mount !== carId || p.lock ||
         ![slot*2+1,slot*2+2].includes(p.model))) throw Error('底盘的配件归属或槽位已变化');
-    return {config:[carId,...car.parts],spec:parts.map(part=>part.model),paint:car.paint??0,sticker:car.sticker??0};
+    return {config:[carId,...car.parts],spec:parts.map(part=>part.model),grades:[car.edition,...parts.map(part=>part.edition)],paint:car.paint??0,sticker:car.sticker??0};
   }
   const rooms = createDuelRooms({
     dir:data, courseIds, now, verifierHash:verifier.hash, legacyPrograms:verifier.legacyPrograms,
@@ -48,7 +48,7 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,loanerPaint
           id:player.id,carType:player.carType,...await carFor(player.id,player.carId)
         })));
         const manifest = {id,seed,players:roster,finishPolicy:'individual-v1',physicsVersion,courseId,
-          verifierHash:verifier.hash,initial:{step:0,lanes:rules.startingLanes(roster.length)},stepMs:rules.STEP_MS};
+          verifierHash:archivedIndividualHashes[physicsVersion]??verifier.hash,initial:{step:0,lanes:rules.startingLanes(roster.length)},stepMs:rules.STEP_MS};
         entry = {code,manifest,opened:false,outcomes:{}};
         save(entry);
         entries.set(id,entry);
@@ -67,7 +67,8 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,loanerPaint
     const evidence = entry.transcript ?? rooms.evidence(code);
     if (!evidence || evidence.id !== manifest.id) return null;
     const {logs,withdrawals} = evidence;
-    const results = rules.verifyDuel(manifest,logs,withdrawals);
+    const program=verifier.legacyPrograms.get(manifest.verifierHash)??rules;
+    const results = program.verifyDuel(manifest,logs,withdrawals);
     const proof = {manifest,logs,withdrawals,results};
     // Pending VRF results must survive both a restart and expiry of the room.
     if (!entry.transcript) {

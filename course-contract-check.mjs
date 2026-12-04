@@ -29,7 +29,8 @@ async function driveCourse(h,courseId){
   if(other)await assert.rejects(h.api('start',{wallet,car:1,courseId:other}),/当前比赛/);
   assert.equal((await h.api('start',{wallet,car:1})).id,grid.id);
   const onChain=await h.race(grid.id,address);
-  assert.equal(Number(onChain.pool),COURSES[courseId].poolVersion);
+  const pool=COURSES[courseId].poolVersion-(h.network.framePools?0:3);
+  assert.equal(Number(onChain.pool),pool);
   const clock=Date.now;
   let time=grid.ms, frame=grid;
   try{
@@ -44,12 +45,12 @@ async function driveCourse(h,courseId){
   assert.equal(frame.d,COURSES[courseId].length);
   await h.node.provider.request({method:'evm_increaseTime',params:[Math.ceil(frame.t)+3]});
   const record=await h.api('finish',{wallet,id:grid.id});
-  assert.deepEqual([record.courseId,record.pool,record.rank],[courseId,COURSES[courseId].poolVersion,frame.rank]);
+  assert.deepEqual([record.courseId,record.pool,record.rank],[courseId,pool,frame.rank]);
   const replay=await h.api('replay',{wallet,id:grid.id});
   assert.equal(replay.courseId,courseId);
-  assert.equal(replay.physicsVersion,7);
+  assert.equal(replay.physicsVersion,8);
   assert.equal(replay.trace.at(-1)[1],frame.d);
-  const sim=newRun(0,grid.id,wallet,record.config,record.spec,replay.physicsVersion,replay.carType,replay.courseId);
+  const sim=newRun(0,grid.id,wallet,record.config,record.spec,replay.physicsVersion,replay.carType,replay.courseId,replay.grades);
   for(const [at,...keys] of replay.inputs)input(sim,keys,at*1000);
   sample(sim,240000);
   // JSON is also the signed replay encoding and writes both 0 and -0 as 0.
@@ -57,7 +58,7 @@ async function driveCourse(h,courseId){
   assert.deepEqual([sim.sectors[1],rank(sim)],[record.total,record.rank]);
   const rng=new Contract(h.meta.LocalMockRandom,['function word(bytes32,address) view returns(uint256)'],h.provider);
   const word=await rng.word(grid.id,address);
-  const expected=drop(frame.rank,Number(word%10000n),Number((word/10000n)%12n),courseId);
+  const expected=drop(frame.rank,Number(word%10000n),word/10000n,courseId,record.pool);
   if(!expected){assert.equal(record.prize,0);return null}
   const asset=await h.asset(record.prize);
   assert.deepEqual([asset.owner,asset.origin,asset.originCourseId,asset.model,asset.edition],

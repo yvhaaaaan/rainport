@@ -4,7 +4,7 @@ import {newRun,input,sample,rank,splitTimes,standings,inputStep} from './physics
 export function runInputs(summary,replay) {
   const {physicsVersion=1,carType='gt',courseId='rainport',inputs}=replay;
   if(!Array.isArray(inputs)||inputs.length>200000) throw Error('驾驶输入无效');
-  const sim=newRun(0,summary.id,summary.driver,summary.config,summary.spec,physicsVersion,carType,courseId);
+  const sim=newRun(0,summary.id,summary.driver,summary.config,summary.spec,physicsVersion,carType,courseId,replay.grades);
   let last=0;
   for(const event of inputs){
     if(!Array.isArray(event)) throw Error('驾驶事件无效');

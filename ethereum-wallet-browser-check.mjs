@@ -125,6 +125,16 @@ export async function checkMultiplayerScreens({url,dir,providers,addresses}){
     await cockpit();rejoined.resolve();
     await call('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW',windowsVirtualKeyCode:87});
    }
+   if(seat===0){
+    await deadline(()=>js('document.querySelector("#nitro-time")?.textContent.includes("就绪")'),'发车充能后可喷射',45000);
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+    await deadline(()=>js('document.querySelector(".raceview")?.classList.contains("is-boosting")'),'轻点空格触发氮气');
+    assert.equal(await js('document.querySelector("[data-key=s]").getAttribute("aria-pressed")'),'false');
+    const shot=await call('Page.captureScreenshot',{format:'png',fromSurface:true});
+    fs.writeFileSync(new URL('./evidence/ethereum-nitro-boost.png',import.meta.url),Buffer.from(shot.data,'base64'));
+    await deadline(()=>js('document.querySelector("#nitro-time")?.textContent.includes("充能")'),'喷射后开始冷却');
+   }
    await deadline(()=>js('document.querySelector("main h2")?.textContent.includes("联机结算")'),'八车比赛完赛',220000,350);
    const claim='Array.from(document.querySelectorAll("main button")).find(b=>["读取链上奖励","查看奖励"].includes(b.textContent))';
    await deadline(()=>js('(()=>{const b='+claim+';if(!b)return false;b.click();return true})()'),'领取本场奖励');
@@ -195,7 +205,7 @@ export function checkStickerPreviews(options){
  return withWalletScreen(options,async({call,js,click,deadline,exceptions})=>{
   await click('本场奖池');
   assert.equal(await js('document.querySelectorAll(".sticker-pool span").length'),20);
-  assert.ok(await js('document.querySelector(".dialog").textContent.includes("50%")&&document.querySelector(".dialog").textContent.includes("每款 5%")'));
+  assert.ok(await js('document.querySelector(".dialog").textContent.includes("掉率 5%")&&document.querySelector(".dialog").textContent.includes("20 款各占 5%")'));
   if(!options.compatible){
    const clip=await js('(()=>{const grid=document.querySelector(".sticker-pool"),h=grid.previousElementSibling.previousElementSibling;grid.scrollIntoView({block:"end"});const a=h.getBoundingClientRect(),b=grid.getBoundingClientRect();return {x:a.left+scrollX,y:a.top+scrollY,width:b.width,height:b.bottom-a.top,scale:1}})()');
    const screenshot=await call('Page.captureScreenshot',{format:'png',clip,fromSurface:true});

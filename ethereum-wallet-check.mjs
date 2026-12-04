@@ -8,6 +8,7 @@ import {promisify} from 'node:util';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ethers} from 'ethers';
+import {useRewardFixture} from './garage-reward-fixture.mjs';
 import {paymentAllowance,selectPersonalWallet,sendWalletAction,signRaceLogin} from './ethereum-wallet.mjs';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rainport-personal-wallet-'));
@@ -164,6 +165,7 @@ try{
   browserChecks=await checkWalletScreen({url:origin,profile:path.join(dir,'chrome'),provider:b,address:buyer.address,
    allowance:()=>paymentAllowance(b,network,contracts,buyer.address),rpcUrl:network.localRpcUrl});
   stickerPreviews=await checkStickerPreviews({url:origin,profile:path.join(dir,'preview'),provider:b});
+  await useRewardFixture(game);
   multiplayerScreens=await checkMultiplayerScreens({url:origin,dir,providers:[s,b],addresses:[seller.address,buyer.address]});
   for(const driver of multiplayerScreens.drivers){
    const raceId=new URLSearchParams(driver.race.slice(1)).get('result');

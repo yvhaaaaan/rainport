@@ -5,6 +5,7 @@
 /.evm-deploy/
 /.evm-classroom/
 /.evm-multiplayer/
+/.evm-garage-v8/
 /data-fabric/
 /runtime/
 /.starting-*/

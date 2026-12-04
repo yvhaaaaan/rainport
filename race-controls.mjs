@@ -1,8 +1,8 @@
 const physicalKeys={
-  KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',Space:'s',
-  KeyA:'a',ArrowLeft:'a',KeyD:'d',ArrowRight:'d',ShiftLeft:'n',ShiftRight:'n'
+  KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',Space:'n',
+  KeyA:'a',ArrowLeft:'a',KeyD:'d',ArrowRight:'d'
 };
-const namedKeys={w:'w',arrowup:'w',s:'s',arrowdown:'s',' ':'s',a:'a',arrowleft:'a',d:'d',arrowright:'d',shift:'n'};
+const namedKeys={w:'w',arrowup:'w',s:'s',arrowdown:'s',' ':'n',a:'a',arrowleft:'a',d:'d',arrowright:'d'};
 
 export function bindDriveControls(view, change, isBlocked) {
   const controller=new AbortController(),options={signal:controller.signal};
@@ -58,7 +58,6 @@ export function bindDriveControls(view, change, isBlocked) {
     if(!key||(key==='n'&&!hasNitro))return;
     if(pressed){
       if(isBlocked()||event.altKey||event.metaKey||event.ctrlKey)return;
-      if(code==='Space'&&event.target.closest?.('.race-actions'))return;
       event.preventDefault();
       if(!event.repeat){
         if(!touchGroups.size&&inputMode!=='keyboard'){inputMode='keyboard';layout()}

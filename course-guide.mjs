@@ -1,4 +1,4 @@
-import {clamp,curvature,partDynamics,raceCar} from './physics.mjs';
+import {buildTune,clamp,curvature,partDynamics,raceCar} from './physics.mjs';
 import {COURSES,courseById,surfaceWetness} from './courses.mjs';
 
 // Group meaningful bends by direction once. Broad transitions between them give
@@ -35,13 +35,15 @@ export function courseNote(r){
   if(!bend||bend.entry-r.d>preview)return null;
   const before=r.d<bend.entry,apexDistance=Math.max(0,bend.apex-r.d);
   const severity=r.d<bend.apex?bend.peak:Math.abs(curvature(r.d,course.id));
-  const tire=partDynamics[r.spec[1]],wing=partDynamics[r.spec[2]];
+  const tune=r.physicsVersion>=8?(r.tune??buildTune(r.spec,r.grades)):null;
+  const tire=tune??partDynamics[r.spec[1]],wing=tune??partDynamics[r.spec[2]];
   // A conservative centreline advisory reserves 22% of grip for corrections.
   // Solve v²*k = mu*(g + downforce*v²/mass); this does not operate the pedals.
   const wet=surfaceWetness(Math.max(r.d,bend.apex),course.id);
-  const friction=.99+wet*(tire.wetFriction-.99);
+  const dry=tune?.dryFriction??.99;
+  const friction=dry+wet*(tire.wetFriction-dry);
   const grip=.78*friction;
-  const limitSq=grip*raceCar.gravity/Math.max(.0001,severity-grip*wing.downforce/raceCar.mass);
+  const limitSq=grip*raceCar.gravity/Math.max(.0001,severity-grip*wing.downforce/(raceCar.mass*(1-(tune?.weightReduction??0))));
   const targetKmh=Math.floor(Math.sqrt(limitSq)*3.6/5)*5;
   const brakingDistance=speed*.65+Math.max(0,speed*speed-limitSq)/(2*.54*friction*raceCar.gravity);
   const brake=speed*3.6>targetKmh+5 && apexDistance<=brakingDistance;

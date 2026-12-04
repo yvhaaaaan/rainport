@@ -296,7 +296,7 @@ contract Archive is ERC721, ReentrancyGuard {
         else for(uint i=0;i<(o.kind==Kind.Car?4:1);i++)items[o.ids[i]].lockId=0;
         emit Closed(id,o.status);
     }
-    function coursePoolCount() external pure returns(uint16){return 3;}
+    function coursePoolCount() external pure returns(uint16){return 6;}
     mapping(bytes32=>bytes32) public raceRules;
     mapping(bytes32=>bytes32) public multiplayerManifest;
     mapping(bytes32=>bool) private hasSoloGrid;
@@ -304,14 +304,14 @@ contract Archive is ERC721, ReentrancyGuard {
     event RulesLocked(bytes32 indexed race,address indexed driver,bytes32 manifestHash);
     event MultiplayerGrid(bytes32 indexed race,bytes32 indexed manifestHash,uint256 driverCount);
     function startVerified(bytes32 r,address d,uint car,uint16 pool,bytes32 manifestHash) external official{
-        require(manifestHash!=bytes32(0)&&pool>=1&&pool<=3,"InvalidManifest");
+        require(manifestHash!=bytes32(0)&&pool>=1&&pool<=6,"InvalidManifest");
         _reserveSolo(r);
         _startVerified(r,d,car,pool,manifestHash);
     }
     function startMultiplayer(
         bytes32 r,address[] calldata drivers,uint256[4][] calldata configurations,uint16 pool,bytes32 manifestHash
     ) external official{
-        require(r!=0&&manifestHash!=0&&pool>=1&&pool<=3,"InvalidManifest");
+        require(r!=0&&manifestHash!=0&&pool>=1&&pool<=6,"InvalidManifest");
         require(drivers.length>=2&&drivers.length<=4&&drivers.length==configurations.length,"InvalidGrid");
         require(multiplayerManifest[r]==0&&!hasSoloGrid[r],"RaceAlreadyReserved");
         multiplayerManifest[r]=manifestHash;
@@ -334,7 +334,7 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     function start(bytes32 r,address d,uint car) external official{_reserveSolo(r);_start(r,d,car,1);}
     function startCourse(bytes32 r,address d,uint car,uint16 pool) external official{
-        require(pool>=1&&pool<=3,"InvalidCourse");_reserveSolo(r);_start(r,d,car,pool);
+        require(pool>=1&&pool<=6,"InvalidCourse");_reserveSolo(r);_start(r,d,car,pool);
     }
     function _start(bytes32 r,address d,uint car,uint16 pool) internal{
         bytes32 k=entry(r,d);Race storage g=races[k];require(g.stage==0&&d!=address(0),"AlreadyStarted");
@@ -374,6 +374,12 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     function rewardModel(uint16 pool,uint8 edition,uint pick) public pure returns(uint8){
         require(edition<4,"InvalidEdition");
+        if(pool>=4 && pool<=6){
+            uint choices=pool==4?(edition==0?5:4):3;
+            pick=pick%choices;
+            if(pick==choices-1)return 0; // A newly minted bare chassis, all three slots empty.
+            pool-=3;
+        }
         if(pool==2)return pick%2==0?(edition==0?1:2):3;
         if(pool==3)return pick%2==0?4:(edition==0?5:6);
         require(pool==1,"InvalidCourse");
@@ -496,7 +502,7 @@ contract StickerCases is RaceCosmetics {
     mapping(address => uint256) public collection;
     mapping(uint256 => uint8) public chassisSticker;
     mapping(address => uint8) public loanerSticker;
-    mapping(address => bool) public hasFinished;
+    uint8 public constant CASE_DENOMINATOR = 20;
     mapping(address => bytes32[]) private awardedCases;
 
     // On upgrades the operator copies the four-design ledger at this fixed block.
@@ -537,9 +543,8 @@ contract StickerCases is RaceCosmetics {
         require(ready && msg.sender == archive.referee(), "RefereeOnly");
         status=caseState[raceId][driver];
         if(status!=Status.Unsettled) return status;
-        uint8 roll=drawCosmetic(raceId,driver,"RAINPORT_STICKER_CASE_V1",2);
-        bool received=!hasFinished[driver] || roll==1;
-        hasFinished[driver]=true;
+        uint8 roll=drawCosmetic(raceId,driver,"RAINPORT_STICKER_CASE_V2",CASE_DENOMINATOR);
+        bool received=roll==1;
         status=received ? Status.Sealed : Status.Missed;
         caseState[raceId][driver]=status;
         if(received) awardedCases[driver].push(raceId);

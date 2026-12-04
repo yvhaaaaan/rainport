@@ -3,7 +3,7 @@ import {CAR_TYPES,isCarType,normalizeCarType} from './car-types.mjs';
 const models={
   gt:{name:'潮汐 GT',handling:'低矮宽体 · 擅长长直道'},
   rally:{name:'雨港拉力车',handling:'紧凑掀背 · 湿弯抓地强'},
-  classic:{name:'港湾经典',handling:'后驱轿跑 · 转向渐进'},
+  classic:{name:'港湾经典',handling:'经典轿跑 · 渐进转向'},
   prototype:{name:'海风原型',handling:'开放座舱 · 擅长高速弯'}
 };
 

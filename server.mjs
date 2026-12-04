@@ -21,7 +21,7 @@ const root=path.dirname(fileURLToPath(import.meta.url)), require=createRequire(i
 const ledgerName='evm';
 if(process.env.RAINPORT_LEDGER&&process.env.RAINPORT_LEDGER!=='evm')throw Error('当前游戏使用以太坊多人联机');
 const remoteRpc=Boolean(process.env.RAINPORT_RPC_URL);
-export const dir=path.resolve(process.env.RAINPORT_DATA||path.join(root,remoteRpc?'data-public-evm':'.evm-multiplayer'));
+export const dir=path.resolve(process.env.RAINPORT_DATA||path.join(root,remoteRpc?'data-public-evm':'.evm-garage-v8'));
 fs.mkdirSync(dir,{recursive:true});
 const read=(name,fallback)=>fs.existsSync(path.join(dir,name))?JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')):fallback;
 function write(name,value){const dest=path.join(dir,name);fs.writeFileSync(dest+'.tmp',JSON.stringify(value));fs.renameSync(dest+'.tmp',dest)}
@@ -131,7 +131,13 @@ async function evmLedger(listen,seedMarket){
    if(error.code!=='CALL_EXCEPTION'||error.data!=='0x')throw error;
  }
  if(!Number.isInteger(poolCount)||poolCount<1)throw Error('节点返回的赛道奖池编号无效');
+ const framePools=poolCount>=6;
  const courseIds=contractCourses.slice(0,poolCount);
+ let stickerCaseRate=0;
+ if(cases){
+  try{stickerCaseRate=100/Number(await cases.CASE_DENOMINATOR());}
+  catch(e){if(e.code!=='CALL_EXCEPTION'||e.data!=='0x')throw e;stickerCaseRate=50;}
+ }
  write('chain-courses.json',courseIds);
  const expiry=()=>Math.floor(Date.now()/1000)+29*86400;
  const op=(w,fn,args,cb,ov)=>signed(w,arc,fn,args,cb,ov);
@@ -151,14 +157,14 @@ async function evmLedger(listen,seedMarket){
  const checkpointNumber=remoteRpc?Math.max(0,checkpointHeight-12):checkpointHeight;
  const checkpoint=await provider.getBlock(checkpointNumber);
  if(!genesis?.hash||!checkpoint?.hash)throw Error('无法确认节点区块，请检查 RPC');
- const network={chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
+ const network={framePools,stickerCaseRate,chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
   checkpoint:{number:checkpointNumber,hash:checkpoint.hash},
   localRpcUrl:!remoteRpc&&listen?'http://127.0.0.1:'+node.address().port:null,
   codespace:Boolean(codespaceOrigin)};
  async function asset(id){
   const [a,owner,busy]=await Promise.all([arc.asset(id),arc.ownerOf(id),arc.busyUntil(id)]);
   const origin=a.origin===ethers.ZeroHash?null:a.origin;
-  const originCourseId=origin?contractCourses[Number((await arc.race(origin,a.first)).pool)-1]:undefined;
+  const originCourseId=origin?contractCourses[(Number((await arc.race(origin,a.first)).pool)-1)%3]:undefined;
   const [paint,sticker]=a.model===0n?await Promise.all([paints?.chassisPaint(id)??0,stickers?.chassisSticker(id)??0]):[0,0];
   return {id,owner,model:Number(a.model),edition:Number(a.edition),mount:Number(a.mount),lock:Number(a.lockId),parts:a.parts.map(Number),origin,originCourseId,first:a.first,originRank:Number(a.originRank),busy:Number(busy),key:Number(a.model)*4+Number(a.edition),paint:Number(paint),sticker:Number(sticker)};
  }
@@ -278,7 +284,7 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
     if(settled.pendingRandomness)throw Error('上一场的奖励正在等待随机数，请稍后查看结算');
    }else if(stage===1)await op('裁判','abandon',[old.id,addressOf(w)]);
   }
-  const id=ethers.hexlify(crypto.randomBytes(32)),pool=contractCourses.indexOf(courseId)+1;
+  const id=ethers.hexlify(crypto.randomBytes(32)),pool=contractCourses.indexOf(courseId)+(ledger.network.framePools?4:1);
   const driverAddress=addressOf(w);
   supportsRules??=await readRaceRules(evidenceContract,id,driverAddress)!==null;
   let rules;
@@ -291,8 +297,9 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
   else await op('裁判','startCourse',[id,driverAddress,car,pool]);
   const g=await race(id,driverAddress),cfg=g.config.map(Number);
   if(Number(g.pool)!==pool)throw Error('链上赛道奖池与发车选择不一致');
-  const spec=car?await Promise.all(cfg.slice(1).map(async t=>(await asset(t)).model)):[1,3,5];
-  const r=newRun(Date.now()+3000,id,w,cfg,spec,CURRENT_PHYSICS_VERSION,carType,courseId);
+  const hardware=car?await Promise.all(cfg.map(asset)):[];
+  const spec=car?hardware.slice(1).map(p=>p.model):[1,3,5],grades=car?hardware.map(p=>p.edition):[0,0,0,0];
+  const r=newRun(Date.now()+3000,id,w,cfg,spec,CURRENT_PHYSICS_VERSION,carType,courseId,grades);
   if(rules)r.rules=rules;
   if(stream)enableControls(r);runs[w]=r;saveRuns();return framed(r);
  }
@@ -323,9 +330,10 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
   if(Number(g.stage)===1){
    summary={id,driver:w,address:driverAddress,config:r.config,spec:r.spec,rank:rank(r),total:r.sectors[1],sectors:splitTimes(r),standings:standings(r),odds:Number(g.odds),pool:Number(g.pool)};
    const replay={config:r.config,inputs:r.inputs,trace:r.trace,physicsVersion:r.physicsVersion||1};
+   if(r.physicsVersion>=8){summary.grades=r.grades;replay.grades=r.grades}
    if(r.physicsVersion>=5){summary.carType=r.carType;replay.carType=r.carType}
    if(r.physicsVersion>=7){
-    if(contractCourses[summary.pool-1]!==r.courseId)throw Error('链上锁定赛道与驾驶记录不符');
+    if(contractCourses[(summary.pool-1)%3]!==r.courseId)throw Error('链上锁定赛道与驾驶记录不符');
     summary.courseId=r.courseId;replay.courseId=r.courseId;
    }
    if(r.rules){
@@ -372,7 +380,7 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
   const v=evidenceContract?checkedFiles(dir,id,g,read):read(id+'.json',null);
   if(!v)throw Error('回放文件不存在');
   const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256[4]','uint16','uint16'],[v.summary.config,v.summary.odds,v.summary.pool]));
-  if(v.replay.physicsVersion>=7&&(v.summary.courseId!==contractCourses[Number(g.pool)-1]||v.replay.courseId!==v.summary.courseId))throw Error('回放赛道与链上奖池不符');
+  if(v.replay.physicsVersion>=7&&(v.summary.courseId!==contractCourses[(Number(g.pool)-1)%3]||v.replay.courseId!==v.summary.courseId))throw Error('回放赛道与链上奖池不符');
   if(digest(v.summary)!==g.summary||digest(v.replay)!==g.replay||cfg!==g.configHash)throw Error('回放、配置或成绩摘要与链上不符');
   if(includeTraffic&&v.replay.rules?.format==='rainport-multiplayer-v1')return {...v.replay,traffic:replayTraffic(v.replay,driver)};
   return v.replay;

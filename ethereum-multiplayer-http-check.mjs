@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {ContractFactory,HDNodeWallet,AbiCoder,keccak256} from 'ethers';
 
+import {useRewardFixture} from './garage-reward-fixture.mjs';
 import {migrateStickerCases} from './sticker-cases.mjs';
 const listener=net.createServer();
 await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));
@@ -48,6 +49,7 @@ async function receipt(hash) {
 }
 
 try {
+  evidence.fixture=await useRewardFixture(game);
   const [first,second]=await Promise.all(signers.map(login));
   assert.notEqual(seller.address,buyer.address);
   await request('multi/current',seller.address,'',{},400);
@@ -240,14 +242,14 @@ try {
   evidence.stickerShop.followingRace=[];
   for(const [i,driver] of holders.entries()){
     const {word}=await game.arc.rewardRandomness(shared.id,driver);
-    const roll=BigInt(keccak256(AbiCoder.defaultAbiCoder().encode(['string','bytes32','address','uint256'],['RAINPORT_STICKER_CASE_V1',shared.id,driver,word])));
-    const received=roll%2n===0n;
+    const roll=BigInt(keccak256(AbiCoder.defaultAbiCoder().encode(['string','bytes32','address','uint256'],['RAINPORT_STICKER_CASE_V2',shared.id,driver,word])));
+    const received=roll%20n===0n;
     assert.equal(await stickers.caseState(shared.id,driver),received?2n:1n);
     if(!received)await assert.rejects(stickers.connect(signers[i]).openStickerCase.staticCall(shared.id),/NoStickerCase/);
     evidence.stickerShop.followingRace.push({driver,received,race:shared.id});
     assert.equal(await stickers.raceSticker(shared.id,driver),0n);
   }
-  evidence.checks.push('首箱保底、后续 50% 判定和箱内 20 款均可用链上随机数复算；未开箱时没有解锁款式，重复开启只有一条开箱记录');
+  evidence.checks.push('隔离测试随机源命中和错过 5% 边界；箱内 20 款可用链上随机数复算；未开箱时没有解锁款式，重复开启只有一条开箱记录');
   const artifacts=JSON.parse(fs.readFileSync(path.join(data,'compiled.json'),'utf8'));
   async function contract(name,args){
     const a=artifacts[name],c=await new ContractFactory(a.abi,a.evm.bytecode.object,game.signers['裁判']).deploy(...args);
@@ -273,6 +275,22 @@ try {
   assert.equal(await shop.racePaint(shared.id,shared.members[3]),0n);
   evidence.paintShop.coloredReplay=shared.id;
   evidence.checks.push('喷漆后再跑，恢复原厂色后自己的回放与对手视角仍保留当场漆色，退赛车手没有车漆奖励');
+  const frameId=evidence.results[1].prize;
+  const bare=await game.asset(frameId);
+  assert.equal(bare.owner,buyer.address);assert.equal(bare.model,0);assert.deepEqual(bare.parts,[0,0,0]);
+  const fitReceipts=[];
+  for(const [i,part] of assets.slice(1).entries()){
+    await(await game.arc.connect(buyer).fit(1,i,0)).wait();
+    const rc=await(await game.arc.connect(buyer).fit(frameId,i,part)).wait();fitReceipts.push(await receipt(rc.hash));
+  }
+  await Promise.all(four.map(enter=>enter('multi/leave',{code:nextCode})));
+  const buildRoom=await second('multi/create',{car:frameId,capacity:2,carType:'classic',courseId:'rainport'});
+  const buildGrid=await first('multi/join',{code:buildRoom.code,car:0,carType:'gt'});
+  const built=buildGrid.manifest.players.find(p=>p.id===buyer.address);
+  assert.deepEqual(built.config,[frameId,...assets.slice(1)]);
+  assert.deepEqual(built.grades,(await Promise.all(built.config.map(game.asset))).map(a=>a.edition));
+  assert.equal(buildGrid.physicsVersion,8);
+  evidence.frameAssembly={race:buildGrid.id,config:built.config,grades:built.grades,fitReceipts};
   if (process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence,null,2));
 }finally{

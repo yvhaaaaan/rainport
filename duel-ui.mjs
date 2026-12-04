@@ -107,7 +107,7 @@ async function lobby() {
     '<label for="capacity">建房或匹配人数</label><select id="capacity">'+[2,3,4].map(n=>'<option value="'+n+'">'+n+' 名真人 ＋ '+(8-n)+' 辆 AI</option>').join('')+'</select>'+
     '<div class="actions">'+button('create','创建房间','',true)+button('match','快速匹配')+'</div>'+
     '<label for="code">好友房间码</label><div class="actions"><input id="code" maxlength="6" placeholder="6 位房间码" autocomplete="off">'+button('join','加入房间')+'</div>')+
-    sheet('赛道与奖池','<div id="course-details"></div><p>快速匹配会寻找地图和人数都相同的房间。用好友房间码加入时，以房主的地图为准。</p><p>人齐后同时发车。用方向键或 WASD 驾驶，按住 Shift 或屏幕氮气踏板加速。每场有 5 秒氮气，可以分段使用。其他车手掉线或退赛时，你仍可独立完赛并核验领奖。</p>')+'</div>';
+    sheet('赛道与奖池','<div id="course-details"></div><p>快速匹配会寻找地图和人数都相同的房间。用好友房间码加入时，以房主的地图为准。</p><p>人齐后同时发车。用方向键或 WASD 驾驶，氮气充满后点按空格或屏幕氮气键，喷射 3 秒。刹车可提前结束，喷射结束后需充能 12 秒。其他车手掉线或退赛时，你仍可独立完赛并核验领奖。</p>')+'</div>';
   function showCourse(id){
     const course=courseById(id);
     $('#course-details').innerHTML='<h3>'+course.name+'</h3><p>'+course.description+'</p><p>'+course.sectors.join(' → ')+' · '+courseDistance(course.length)+'</p>'+coursePoolRows(id);

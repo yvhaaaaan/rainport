@@ -1,0 +1,123 @@
+{
+  "test": "雨港服务端固定 10 ms 步长，动力与转向单车对照",
+  "speed": [
+    {
+      "type": "gt",
+      "highSpeedEngineKmh": [
+        219.9,
+        230.1,
+        240.3,
+        250.5
+      ]
+    },
+    {
+      "type": "rally",
+      "highSpeedEngineKmh": [
+        219.9,
+        230.1,
+        240.3,
+        250.5
+      ]
+    },
+    {
+      "type": "classic",
+      "highSpeedEngineKmh": [
+        219.9,
+        230.1,
+        240.3,
+        250.6
+      ]
+    },
+    {
+      "type": "prototype",
+      "highSpeedEngineKmh": [
+        220,
+        230.2,
+        240.4,
+        250.6
+      ]
+    }
+  ],
+  "handling": [
+    {
+      "type": "gt",
+      "old": {
+        "initialSteer": 0.367,
+        "lateralAccel": 6.24
+      },
+      "new": {
+        "initialSteer": 0.359,
+        "lateralAccel": 7.4
+      }
+    },
+    {
+      "type": "rally",
+      "old": {
+        "initialSteer": 0.451,
+        "lateralAccel": 7.42
+      },
+      "new": {
+        "initialSteer": 0.378,
+        "lateralAccel": 8.12
+      }
+    },
+    {
+      "type": "classic",
+      "old": {
+        "initialSteer": 0.24,
+        "lateralAccel": 5.26
+      },
+      "new": {
+        "initialSteer": 0.352,
+        "lateralAccel": 6.97
+      }
+    },
+    {
+      "type": "prototype",
+      "old": {
+        "initialSteer": 0.367,
+        "lateralAccel": 8.53
+      },
+      "new": {
+        "initialSteer": 0.367,
+        "lateralAccel": 8.36
+      }
+    }
+  ],
+  "nitro": {
+    "seconds": 3,
+    "cooldownSeconds": 12,
+    "boostKmh": 260.8,
+    "controlKmh": 212.2,
+    "gainKmh": 48.6,
+    "tapInSingleNetworkBatch": true
+  },
+  "singleSlot": [
+    {
+      "slot": "baseline",
+      "speedAfterSixSeconds": 131.4,
+      "wetLateralAccel": 8.5
+    },
+    {
+      "slot": "frame",
+      "speedAfterSixSeconds": 135.5,
+      "wetLateralAccel": 8.8
+    },
+    {
+      "slot": "engine",
+      "speedAfterSixSeconds": 149.7,
+      "wetLateralAccel": 8.49
+    },
+    {
+      "slot": "tire",
+      "speedAfterSixSeconds": 133.2,
+      "wetLateralAccel": 8.89
+    },
+    {
+      "slot": "wing",
+      "speedAfterSixSeconds": 132.6,
+      "wetLateralAccel": 8.85
+    }
+  ],
+  "baseKmh": 198.5
+}

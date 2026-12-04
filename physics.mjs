@@ -65,13 +65,14 @@ function simulateRival(i,seed){
  return [...splitTimes(r),distances,lanes];
 }
 export const NITRO_CAPACITY_MS=5000;
-export const CURRENT_PHYSICS_VERSION=7;
+export const NITRO_COOLDOWN_MS=12000, NITRO_BURST_MS=3000;
+export const CURRENT_PHYSICS_VERSION=8;
 export function validCarType(type,version=CURRENT_PHYSICS_VERSION){
  if(version===4)return type==='gt';
  if(version===5)return type==='gt'||type==='rally';
- return (version===6||version===7)&&isCarType(type);
+ return (version===6||version===7||version===8)&&isCarType(type);
 }
-function newRun(ms,id,driver,config,spec,version=CURRENT_PHYSICS_VERSION,carType='gt',courseId='rainport'){
+function newRun(ms,id,driver,config,spec,version=CURRENT_PHYSICS_VERSION,carType='gt',courseId='rainport',grades=[0,0,0,0]){
  if(!validCourseId(courseId)||(version<7&&courseId!=='rainport'))throw Error('赛道无效');
  const seed=parseInt(id.slice(-4),16)||0;
  const setup=version===1?simulateLegacyRival:version===2?simulateRival:newRival;
@@ -82,6 +83,11 @@ function newRun(ms,id,driver,config,spec,version=CURRENT_PHYSICS_VERSION,carType
   if(!validCarType(carType,version))throw Error('车型无效');
   Object.assign(car,{physicsVersion:version,carType,keys:[0,0,0,0],nitroMs:NITRO_CAPACITY_MS,nitroActive:false});
   car.trace=[[0,0,0,0,0,0,0,0,0,[],NITRO_CAPACITY_MS,0]];
+ }
+ if(version>=8){
+  car.grades=[...grades];car.tune=buildTune(spec,grades);
+  Object.assign(car,{nitroMs:0,nitroCooldownMs:NITRO_COOLDOWN_MS,nitroBurstMs:0,nitroPressed:false});
+  car.trace[0][10]=0;
  }
  if(version>=7)car.courseId=courseId;
  return {...car,ms,id,driver,config:[...config],bots,rivalDelay:bots.map(()=>0),inputs:[]};
@@ -225,18 +231,37 @@ const chassisDynamics={
   braking:1.00,frontStiffness:68000,rearStiffness:81000},
  prototype:{...raceCar,mass:985,inertia:1390,cg:.32,aero:4.3,braking:1.40,frontStiffness:93000,rearStiffness:116000}
 };
-// Original part numbers and collectible editions share the same model parameters.
+// Baseline part specifications are retained for races recorded before version 8.
 export const partDynamics={
   1:{peakTorque:282}, 2:{peakTorque:334},
   3:{wetFriction:.70}, 4:{wetFriction:.86},
   5:{downforce:.53,drag:.52}, 6:{downforce:2.15,drag:.99}
+};
+export function gradedPart(model,edition=0){
+ const base=partDynamics[model],g=edition;
+ if(model===0)return {weightReduction:.025*g};
+ if(model<=2)return {peakTorque:Math.round(base.peakTorque*(1.25+.15*g))};
+ if(model<=4)return {wetFriction:base.wetFriction+.037*g,dryFriction:1.01+.033*g};
+ return {downforce:base.downforce*(1+.12*g),drag:base.drag*(.83-.042*g)};
+}
+export function buildTune(spec,grades=[0,0,0,0]){
+ const [frame,engine,tire,wing]=grades;
+ const topKmh=(spec[0]===2?220:198)+7*engine+2*frame+wing-(spec[2]===6?3:0);
+ const gearing=6200*(2*Math.PI*.326)*3.6/(60*.90*topKmh);
+ return {topKmh,gearing,...gradedPart(0,frame),...gradedPart(spec[0],engine),...gradedPart(spec[1],tire),...gradedPart(spec[2],wing)};
+}
+const roadChassis={
+ gt:{...raceCar,mass:1210,inertia:1620,aero:3.0,cg:.38,braking:1.22,frontStiffness:87500,rearStiffness:109000},
+ rally:{...chassisDynamics.rally,aero:2.8,cg:.37,braking:1.22,frontStiffness:87000,rearStiffness:108000},
+ classic:{...chassisDynamics.classic,inertia:1580,cg:.39,driveFront:.10,driveRear:.90,aero:2.85,braking:1.20,frontStiffness:85500,rearStiffness:110000},
+ prototype:chassisDynamics.prototype
 };
 const curvature=(d,courseId)=>.0039*curve(d,courseId);
 const wheelbase=raceCar.frontArm+raceCar.rearArm;
 const wheelLimit=v=>.54/(1+(v/11.4)**1.8);
 const ratio=[0,3.20,2.16,1.60,1.29,1.08,.90];
 const finalDrive=(spec,carType)=>(spec[0]===2?4.30:4.86)*(carType==='rally'?1.065:1);
-const wheelRpm=(v,g,spec,carType)=>v/(2*Math.PI*.326)*60*ratio[g]*finalDrive(spec,carType);
+const wheelRpm=(v,g,spec,carType,gearing=finalDrive(spec,carType))=>v/(2*Math.PI*.326)*60*ratio[g]*gearing;
 function dynamicCar(spec){
  return {...roadCar(spec),physicsVersion:3,groundSpeed:0,bodySideSpeed:0,yawRate:0,
   frontSlipAngle:0,rearSlipAngle:0,lateralAccel:0,longitudinalAccel:0,shiftTime:0,previousAx:0};
@@ -260,15 +285,18 @@ function pilotTargets(r,lane){
  return {steer:clamp(desiredWheel/wheelLimit(r.v),-1,1),speed};
 }
 function dynamicSubstep(r,h){
- const chassis=r.physicsVersion>=5?chassisDynamics[r.carType]:raceCar;
- const {mass,inertia,frontArm,rearArm,cg,gravity}=chassis;
+ const tune=r.tune;
+ const chassis=tune?roadChassis[r.carType]:r.physicsVersion>=5?chassisDynamics[r.carType]:raceCar;
+ const mass=chassis.mass*(1-(tune?.weightReduction??0));
+ const {inertia,frontArm,rearArm,cg,gravity}=chassis;
  const [engine,tire,wing]=r.spec;
  const u=r.v,side=r.bodySideSpeed;
  const wet=surfaceWetness(r.d,r.courseId);
  const kerb=clamp((Math.abs(r.x)*trackHalfWidth-5.83)/.77,0,1);
- const wingSpec=partDynamics[wing===6?6:5];
- const wetGrip=partDynamics[tire===4?4:3].wetFriction+chassis.wetBonus;
- const mu=(.99+wet*(wetGrip-.99))*(1-.26*kerb);
+ const wingSpec=tune??partDynamics[wing===6?6:5];
+ const wetGrip=(tune??partDynamics[tire===4?4:3]).wetFriction+chassis.wetBonus;
+ const dryGrip=tune?.dryFriction??.99;
+ const mu=(dryGrip+wet*(wetGrip-dryGrip))*(1-.26*kerb);
  const downforce=wingSpec.downforce*chassis.aero*u*u;
  const fz=mass*gravity+downforce;
  const frontLoad=clamp(fz*rearArm/wheelbase-mass*cg*r.previousAx/wheelbase,.25*fz,.78*fz);
@@ -278,13 +306,27 @@ function dynamicSubstep(r,h){
  const atSpeed=Math.max(u,3.0);
  const frontSlip=steerAngle-Math.atan2(side+frontArm*r.yawRate,atSpeed);
  const rearSlip=-Math.atan2(side-rearArm*r.yawRate,atSpeed);
- const rpm=Math.max(1000,wheelRpm(u,r.gear,r.spec,r.carType));
- const torque=partDynamics[engine===2?2:1].peakTorque*(.77+.23*Math.exp(-((rpm-4550)**2)/6200000));
+ const rpm=Math.max(1000,wheelRpm(u,r.gear,r.spec,r.carType,tune?.gearing));
+ const torque=(tune??partDynamics[engine===2?2:1]).peakTorque*(.77+.23*Math.exp(-((rpm-4550)**2)/6200000));
  // ECU smoothly reduces engine torque near the rev limiter.
  const gas=r.physicsVersion>=4&&r.keys[1]?0:r.throttle;
- let output=torque*ratio[r.gear]*finalDrive(r.spec,r.carType)*.9/.326*
+ let output=torque*ratio[r.gear]*(tune?.gearing??finalDrive(r.spec,r.carType))*.9/.326*
   clamp((6380-rpm)/380,0,1)*gas*(r.shiftTime>0?.18:1);
- if(r.physicsVersion>=5){
+ if(tune){
+  const pressed=Boolean(r.keys[3]),dt=Math.round(h*1000);
+  if(!r.nitroBurstMs&&r.nitroCooldownMs>0)r.nitroCooldownMs=Math.max(0,r.nitroCooldownMs-dt);
+  const activated=r.nitroTap||(pressed&&!r.nitroPressed);
+  r.nitroTap=false;
+  if(activated&&!r.keys[1]&&!r.nitroCooldownMs&&!r.nitroBurstMs)r.nitroBurstMs=NITRO_BURST_MS;
+  r.nitroPressed=pressed;
+  r.nitroActive=r.nitroBurstMs>0&&!r.keys[1];
+  if(r.nitroBurstMs){
+   if(r.nitroActive)output+=9500*clamp((tune.topKmh/3.6+12-u)/2,0,1);
+   r.nitroBurstMs=r.keys[1]?0:Math.max(0,r.nitroBurstMs-dt);
+   if(!r.nitroBurstMs)r.nitroCooldownMs=NITRO_COOLDOWN_MS;
+  }
+  r.nitroMs=r.nitroBurstMs?Math.round(NITRO_CAPACITY_MS*r.nitroBurstMs/NITRO_BURST_MS):Math.round(NITRO_CAPACITY_MS*(1-r.nitroCooldownMs/NITRO_COOLDOWN_MS));
+ }else if(r.physicsVersion>=5){
   // v5 integrates one 10 ms step at a time. Only applied boost spends its tank.
   r.nitroActive=r.keys[3]===1&&!r.keys[1]&&r.nitroMs>=10;
   if(r.nitroActive){
@@ -359,7 +401,7 @@ function dynamicSubstep(r,h){
 }
 function steerInput(r,key,h){
  if(!(r.physicsVersion>=4))return approach(r.steer,key,h*(key?2.7:4.1));
- const steeringGain=r.carType==='classic'?.62+.32*Math.abs(r.steer):r.carType==='rally'?1.23:1;
+ const steeringGain=r.tune?({gt:.98,rally:1.03,classic:.96,prototype:1}[r.carType]):r.carType==='classic'?.62+.32*Math.abs(r.steer):r.carType==='rally'?1.23:1;
  const turnRate=(3.6+clamp(1-r.v/30,0,1))*steeringGain;
  if(key===0)return approach(r.steer,0,7.5*h);
  // A countersteer traverses the old lock quickly, then meters the new lock.
@@ -376,7 +418,7 @@ function dynamicTick(r,dt=DT,substeps=5){
  const before=r.d,v0=r.v;
  r.impact=Math.max(0,r.impact-dt*2.25);
  r.shiftTime=Math.max(0,r.shiftTime-dt);
- const rpm=wheelRpm(r.v,r.gear,r.spec,r.carType);
+ const rpm=wheelRpm(r.v,r.gear,r.spec,r.carType,r.tune?.gearing);
  if(r.shiftTime===0){
   if(r.gear<6&&rpm>5960){r.gear++;r.shiftTime=.16}
   else if(r.gear>1&&rpm<3250){r.gear--;r.shiftTime=.12}
@@ -399,7 +441,7 @@ function dynamicTick(r,dt=DT,substeps=5){
  r.d=Math.min(length,before+distanceAdvanced);
  r.accel=(r.v-v0)/dt;
  r.groundSpeed=Math.hypot(r.v,r.bodySideSpeed);
- r.rpm=Math.round(Math.max(1020+r.throttle*280,wheelRpm(r.v,r.gear,r.spec,r.carType)));
+ r.rpm=Math.round(Math.max(1020+r.throttle*280,wheelRpm(r.v,r.gear,r.spec,r.carType,r.tune?.gearing)));
  for(const line of [split,length])if(before<line&&line<=r.d)r.sectors.push(+(r.t+dt*(line-before)/distanceAdvanced).toFixed(3));
  r.t=+(r.t+dt).toFixed(3);r.done=r.d>=length;
  if((r.driver||r.config)&&(r.done||Math.round(r.t*1000)%250===0)){
@@ -483,11 +525,13 @@ function ghostAt(trace,t){
 }
 function splitTimes(r){return [r.sectors[0],+(r.sectors[1]-r.sectors[0]).toFixed(3)]}
 export const oddsForRank=rank=>odds[rank===1?0:rank<=3?1:rank<=5?2:3];
-function drop(rank,roll,pick,courseId){
+function drop(rank,roll,pick,courseId,poolVersion=courseById(courseId).poolVersion){
  const row=oddsForRank(rank),table=courseById(courseId).pools;
  let e=-1;
  for(const p of row){if(roll<p)break;roll-=p;e++}
- return e<0?null:{edition:e,model:table[e][pick%table[e].length]};
+ if(e<0)return null;
+ const count=table[e].length-(poolVersion<=3?1:0);
+ return {edition:e,model:table[e][Number(BigInt(pick)%BigInt(count))]};
 }
 
 export {L,CUT,DT,computeRivalProfile,models,rarity,odds,pools,slot,curve,curvature,raceCar,clamp,newRun,botD,botX,tick,sample,input,standings,rank,botPilot,ghostAt,splitTimes,drop};

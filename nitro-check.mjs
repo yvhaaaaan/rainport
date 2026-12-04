@@ -13,7 +13,7 @@ import {copySnapshot} from './snapshot.mjs';
 
 const {newRun,inputStep,tick,NITRO_CAPACITY_MS,CURRENT_PHYSICS_VERSION}=physics;
 const config=[0,0,0,0],spec=[1,3,5];
-const car=(type='gt',version=CURRENT_PHYSICS_VERSION)=>newRun(0,'00ff','测试',config,spec,version,type);
+const car=(type='gt',version=7)=>newRun(0,'00ff','测试',config,spec,version,type);
 for(const [version,hash] of [[3,'d419470192d649ed25c4ff6cd43b0dda9e7823c6e46cd7f3d8ac2432dbd75d32'],
  [4,'dfc8ff9872ef7210f0fcdab3bef766f2551d28370456280068f73ae1076ae7d0']]){
  const old=car('gt',version);old.keys=[1,0,0];
@@ -22,7 +22,7 @@ for(const [version,hash] of [[3,'d419470192d649ed25c4ff6cd43b0dda9e7823c6e46cd7f
 }
 for(const [type,hash] of [['gt','a5afa3c45d8d63bb47b4429e7c1a541a62dc7404c611ff9cb338f087c778a167'],
  ['rally','59fe79e00082acc60195f8f3ffbb9750d3c37a2dcec095c226ecec51096d3945']]){
- for(const version of [5,CURRENT_PHYSICS_VERSION]){
+ for(const version of [5,7]){
   const unchanged=car(type,version);unchanged.keys=[1,0,0,1];
   while(!unchanged.done&&unchanged.t<240)tick(unchanged,inputStep(unchanged));
   assert.equal(createHash('sha256').update(JSON.stringify(unchanged.trace)).digest('hex'),hash);
@@ -79,8 +79,8 @@ assert.equal(referee.nitroMs,0);assert.equal(referee.nitroActive,false);
 assert.equal(referee.d,grouped.d);assert.equal(referee.nitroMs,grouped.nitroMs);
 
 function checkReplay(record,replay){
- assert.equal(record.carType,replay.carType);assert.equal(replay.physicsVersion,CURRENT_PHYSICS_VERSION);
- const sim=newRun(0,record.id,record.driver,record.config,record.spec,replay.physicsVersion,replay.carType,replay.courseId);
+ assert.equal(record.carType,replay.carType);assert.ok([7,CURRENT_PHYSICS_VERSION].includes(replay.physicsVersion));
+ const sim=newRun(0,record.id,record.driver,record.config,record.spec,replay.physicsVersion,replay.carType,replay.courseId,replay.grades);
  let index=0;
  while(!sim.done&&sim.t<240){
   while(index<replay.inputs.length&&replay.inputs[index][0]<=sim.t)sim.keys=replay.inputs[index++].slice(1);
@@ -94,7 +94,8 @@ function checkReplay(record,replay){
 }
 
 const adapter=fs.readFileSync(new URL('./practice.js',import.meta.url),'utf8');
-const dependencies={...physics,...sync,...courses},storage=new Map();
+// This retired practice adapter uses the historical v7 five-second tank.
+const dependencies={...physics,...sync,...courses,CURRENT_PHYSICS_VERSION:7},storage=new Map();
 const localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
 let wall=Date.now();
 class PracticeDate extends Date {static now(){return wall}}
@@ -136,14 +137,17 @@ if(process.argv.includes('--evm')){
   }
   async function enter(wallet,car,carType){
    const start=await post(wallet,'start',{car,carType,controlStream:true});
-   const {id}=start;assert.equal(start.carType,carType);assert.equal(start.nitroMs,NITRO_CAPACITY_MS);
-   await post(wallet,'drive',{id,changes:[[1,0,1,0,0,1]]});
+   const {id}=start;assert.equal(start.carType,carType);assert.equal(start.nitroMs,0);
+   await post(wallet,'drive',{id,changes:[[1,0,1,0,0,0]]});
    return {wallet,id,carType};
   }
   await assert.rejects(post('A','start',{car:1,carType:'unknown'}),/车型无效/);
   const entries=await Promise.all([enter('A',1,'classic'),enter('B',0,'prototype')]);
-  await delay(5600);
+  await delay(15600);
   await Promise.all(entries.map(async({wallet,id,carType})=>{
+   const primed=await post(wallet,'drive',{id,changes:[]});
+   assert.equal(primed.nitroMs,NITRO_CAPACITY_MS);
+   await post(wallet,'drive',{id,changes:[[2,primed.t,1,0,0,1]]});await delay(900);
    const moving=await post(wallet,'drive',{id,changes:[]});
    assert(moving.nitroActive&&moving.nitroMs>0&&moving.nitroMs<NITRO_CAPACITY_MS);
    const retry=await post(wallet,'start',{car:0,carType:'gt',controlStream:true});
