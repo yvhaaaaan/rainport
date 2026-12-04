@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {copySnapshot} from './snapshot.mjs';
+import {COURSES} from './courses.mjs';
 
 const fabric = process.env.RAINPORT_LEDGER === 'fabric';
 const port = Number(process.env.PORT || (fabric ? 8789 : 8787));
@@ -13,6 +14,10 @@ function prepareFirstVisit() {
   const target = path.join(root,'data');
   const seed = path.join(root,'demo-seed');
   if (process.env.RAINPORT_DATA || fs.existsSync(target) || !fs.existsSync(path.join(seed,'showcase.json'))) return;
+  const capability=path.join(seed,'chain-courses.json');
+  if(!fs.existsSync(capability))return;
+  const courseIds=JSON.parse(fs.readFileSync(capability,'utf8'));
+  if(!Array.isArray(courseIds)||!Object.keys(COURSES).every(id=>courseIds.includes(id)))return;
   const receipts = JSON.parse(fs.readFileSync(path.join(seed,'receipts.json'),'utf8'));
   const expires = receipts.filter(r=>r.fn==='list' && r.ok).map(r=>Number(r.args[3]));
   const now = Date.now()/1000;

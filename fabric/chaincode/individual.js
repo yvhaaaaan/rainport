@@ -5,6 +5,9 @@ const {uint, requireThat} = require('./ledger');
 const {award} = require('./races');
 
 const policy = 'individual-v1';
+const archivedHashes = {4:'2d8eebd33d1d2de1e861e08a3c2b247d021370833bce3f77c6966a11988572ea',
+  5:'e346dd5281e614f7f2177d2ee92bb444b46144e0bfbb1e09224e2f05cf1c005d',
+  6:'40b2adf1e517f58b8ad6878480d2a600bd8c73df818259ebc42e6444f422cd96'};
 const digestPattern = /^[a-f0-9]{64}$/;
 const programDirectory = path.join(__dirname, 'verifiers');
 const programs = new Map();
@@ -24,13 +27,14 @@ function currentProgram() {
 }
 
 function initialize(race) {
-  requireThat(race.manifest.verifierHash === currentProgram().digest, 'UnknownOfficialVerifier');
+  const official = archivedHashes[race.manifest.physicsVersion] ?? currentProgram().digest;
+  requireThat(race.manifest.verifierHash === official, 'UnknownOfficialVerifier');
   const count = race.manifest.players.length;
   Object.assign(race, {playerStatus: Array(count).fill('racing'), inputHashes: null, withdrawals: null,
     withdrawalProofs: Array(count).fill(null), refusals: Array(count).fill(null)});
 }
 
-async function replay(manifest, logs, withdrawals) {
+async function rulesFor(manifest) {
   const expected = manifest.verifierHash;
   currentProgram();
   if (!programs.has(expected)) {
@@ -42,8 +46,7 @@ async function replay(manifest, logs, withdrawals) {
   const program = programs.get(expected);
   // Only bytes from the installed chaincode package can reach the module loader.
   program.module ??= import('data:text/javascript;base64,' + program.bytes.toString('base64'));
-  const verifier = await program.module;
-  return verifier.verifyDuel(manifest, logs, withdrawals);
+  return program.module;
 }
 
 function anchor(race, inputHashes, withdrawals, hash) {
@@ -81,7 +84,8 @@ function updateStatus(race) {
 }
 
 async function publish(db, race, logs, hash) {
-  const results = await replay(race.manifest, logs, race.withdrawals);
+  const verifier=await rulesFor(race.manifest);
+  const results = verifier.verifyDuel(race.manifest, logs, race.withdrawals);
   for (const [i, result] of results.entries()) {
     if (result.rank === null && race.withdrawals[i] === null) {
       requireThat(db.time >= race.startedAt + 240, 'RaceTimeLimitNotReached');
@@ -104,8 +108,11 @@ async function claim(db, race, i, args, envelope, hash) {
   requireThat(race.playerStatus[i] === 'eligible', 'DuelRewardUnavailable');
   requireThat(race.commitProofs[i] && race.commitments[i] === race.inputHashes[i], 'OwnCommitmentRequired');
   const {id: driver, rank} = race.results[i];
-  race.prizes[i] = await award(db, id, driver, rank);
-  race.confirmations[i] = {envelope, resultHash, tx: db.stub.getTxID()};
+  // Both the physics and the award table come from the exact bytes locked at the grid.
+  const course=race.manifest.physicsVersion>=7
+    ? (await rulesFor(race.manifest)).courseById(race.manifest.courseId) : null;
+  race.prizes[i] = await award(db, id, driver, rank,course);
+  race.confirmations[i] = {envelope, resultHash, ...(course ? {courseId:course.id} : {}), tx: db.stub.getTxID()};
   race.playerStatus[i] = 'claimed';
   updateStatus(race);
   return true;

@@ -11,8 +11,11 @@ const hash = value => createHash('sha256').update(JSON.stringify(value, (_, v) =
   v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v)).digest('hex');
 const officialHash = createHash('sha256').update(fs.readFileSync(path.join(__dirname, 'verifiers/individual-v1.mjs'))).digest('hex');
+const version4Hash = '2d8eebd33d1d2de1e861e08a3c2b247d021370833bce3f77c6966a11988572ea';
 
-async function setup(count = 2, individual = count > 2) {
+const version5Hash='e346dd5281e614f7f2177d2ee92bb444b46144e0bfbb1e09224e2f05cf1c005d';
+const version6Hash='40b2adf1e517f58b8ad6878480d2a600bd8c73df818259ebc42e6444f422cd96';
+async function setup(count = 2, individual = count > 2, version = individual ? 7 : 4) {
   const {db} = await fixture();
   const {createPlayerKey, signPlayerAction} = await import('../../player-keys.mjs');
   const {domain} = await db.invoke('A', 'GetPlayerDomain');
@@ -29,13 +32,17 @@ async function setup(count = 2, individual = count > 2) {
   for (let i = 0; i < keys.length; i++) {
     const {starterCar} = await act(i, 'register', []);
     const car = await db.invoke('A', 'GetAsset', String(starterCar));
-    players.push({id: keys[i].id, config: [starterCar, ...car.parts], spec: [1, 3, 5]});
+    const types=version===5 ? ['gt','rally'] : ['classic','prototype','gt','rally'];
+    players.push({id: keys[i].id, ...(version >= 5 ? {carType:types[i%types.length]} : {}),
+      config: [starterCar, ...car.parts], spec: [1, 3, 5]});
   }
   const lanes = {2: [-0.35, 0.35], 3: [-0.55, 0, 0.55], 4: [-0.6, -0.2, 0.2, 0.6]}[count];
-  const manifest = {id: raceId, initial: {lanes, step: 0}, physicsVersion: 4,
+  const manifest = {id: raceId, initial: {lanes, step: 0}, physicsVersion: version,
     players: players.slice(0, count), seed: 828, stepMs: 10, verifierHash: 'd'.repeat(64)};
-  if (individual) Object.assign(manifest, {finishPolicy: 'individual-v1', verifierHash: officialHash});
-  const raw = manifest.players.map((_, i) => [[1, i * 4, 1, 0, 0]]);
+  if(version>=7)manifest.courseId='rainport';
+  if (individual) Object.assign(manifest, {finishPolicy:'individual-v1', verifierHash:({4:version4Hash,5:version5Hash,6:version6Hash})[version] ?? officialHash});
+  const raw = manifest.players.map((_, i) => version >= 5
+    ? [[1,i*4,1,0,0,1],[2,420+i,1,0,0,0]] : [[1,i*4,1,0,0]]);
   const hashes = raw.map(hash);
   const open = m => db.invoke('裁判', 'OpenDuel', JSON.stringify(m));
   const state = () => db.invoke('A', 'GetDuel', raceId);
@@ -81,7 +88,7 @@ test('resumes pre-upgrade two-player manifests while requiring the individual po
   await seedLegacyOpen();
   await open(manifest);
   await assert.rejects(open({...manifest, seed: 0}), /DuelAlreadyExists/);
-  await assert.rejects(open({...manifest, id:'0x'+'a'.repeat(64), finishPolicy:'individual-v1', verifierHash:officialHash}),
+  await assert.rejects(open({...manifest, id:'0x'+'a'.repeat(64), finishPolicy:'individual-v1', verifierHash:version4Hash}),
     /DriverRacing/);
   await assert.rejects(act(0, 'fit', [manifest.players[0].config[0], 1, 0]), /CarRacing/);
   await assert.rejects(act(2, 'duelCommit', [raceId, hashes[0]]), /NotDuelParticipant/);
@@ -100,6 +107,9 @@ test('resumes pre-upgrade two-player manifests while requiring the individual po
 for (const count of [3, 4]) {
   test(count + ' individually verified seats bind immutable records and allow independent, idempotent claims', async () => {
     const {db, manifest, act, open, state, reveal, raw, hashes, anchor, publish, envelope} = await setup(count);
+    manifest.courseId=count===3?'quarry':'alpine';
+    await assert.rejects(open({...manifest,courseId:undefined}),/InvalidCourse/);
+    await assert.rejects(open({...manifest,courseId:'__proto__'}),/InvalidCourse/);
     const repeated = structuredClone(manifest);
     repeated.players[count - 1] = repeated.players[0];
     await assert.rejects(open(repeated), /DuplicateDuelPlayer/);
@@ -111,12 +121,17 @@ for (const count of [3, 4]) {
     missing.players[count - 1] = null;
     await assert.rejects(open(missing), /InvalidDuelPlayer/);
     await assert.rejects(open({...manifest, verifierHash: '7'.repeat(64)}), /UnknownOfficialVerifier/);
+    await assert.rejects(open({...manifest, verifierHash:version4Hash}), /UnknownOfficialVerifier/);
+    const invalidType = structuredClone(manifest);
+    invalidType.players[0].carType = 'unknown';
+    await assert.rejects(open(invalidType), /InvalidDuelPlayer/);
     await assert.rejects(open({...manifest, finishPolicy: undefined}), /UnsupportedFinishPolicy/);
     const invalidCar = structuredClone(manifest);
     invalidCar.players[count - 1].config[0] = manifest.players[0].config[0];
     await assert.rejects(open(invalidCar), /CarUnavailable/);
     for (const p of manifest.players) assert.equal((await db.invoke('A', 'GetAsset', String(p.config[0]))).busy, 0);
     await open(manifest);
+    await assert.rejects(open({...manifest,courseId:'rainport'}),/DuelAlreadyExists/);
     for (const [i, p] of manifest.players.entries()) {
       await assert.rejects(act(i, 'fit', [p.config[0], 0, 0]), /CarRacing/);
     }
@@ -135,6 +150,8 @@ for (const count of [3, 4]) {
     await assert.rejects(publish([...raw, raw[0]]), /InvalidDuelLog/);
     await assert.rejects(publish([...raw].reverse()), /DuelInputHashMismatch/);
     await assert.rejects(publish([...raw.slice(0, -1), null]), /InvalidDuelLog/);
+    await assert.rejects(publish([[[1,0,1,0,0]], ...raw.slice(1)]), /InvalidDuelInput/);
+    await assert.rejects(publish([[[1,0,1,0,0,2]], ...raw.slice(1)]), /InvalidDuelInput/);
     await publish();
     const view = await state();
     assert.deepEqual(view.logs, raw);
@@ -151,7 +168,7 @@ for (const count of [3, 4]) {
     await assert.rejects(act(0, 'duelCommit', [raceId, hashes[1]]), /DuelInputHashMismatch/);
     await act(0, 'duelCommit', [raceId, hashes[0]]);
     for (const malformed of [[...results].reverse(), results.slice(1), [...results, results[0]],
-      [...results.slice(0, -1), null], results.map(r => ({...r, rank: 1}))]) {
+      [...results.slice(0, -1), null], results.map(r => ({...r, rank: 1})),results.map(r=>({...r,courseId:'rainport'}))]) {
       await assert.rejects(act(0, 'duelConfirm', [raceId, hashes, malformed, view.resultHash]), /DuelResultMismatch/);
     }
     const signed = JSON.stringify(await envelope(0, 'duelConfirm', args));
@@ -162,6 +179,8 @@ for (const count of [3, 4]) {
     assert.deepEqual(claimed.playerStatus, ['claimed', ...Array(count - 1).fill('eligible')]);
     assert.equal(claimed.confirmations.filter(Boolean).length, 1);
     verifyEnvelope(claimed.confirmations[0].envelope);
+    assert.equal(claimed.confirmations[0].courseId,manifest.courseId);
+    assert.equal(claimed.confirmations[0].envelope.args[2][0].courseId,manifest.courseId);
     await act(0, 'duelConfirm', args);
     assert.deepEqual((await state()).confirmations, claimed.confirmations);
     assert.deepEqual((await state()).prizes, claimed.prizes);
@@ -179,9 +198,37 @@ for (const count of [3, 4]) {
     assert.deepEqual(final.results, results);
     assert.equal(final.prizes[0], claimed.prizes[0]);
     assert.equal(final.confirmations.filter(Boolean).length, count - 1);
+    const {courseById}=await import('../../courses.mjs');
+    for(const token of final.prizes.filter(Boolean)){
+      const asset=await db.invoke('A','GetAsset',String(token));
+      assert.equal(asset.originCourseId,manifest.courseId);
+      assert(courseById(manifest.courseId).pools[asset.edition].includes(asset.model));
+    }
     for (const p of manifest.players) assert.equal((await db.invoke('A', 'GetAsset', String(p.config[0]))).busy, 0);
   });
 }
+
+for (const [version,digest] of [[4,version4Hash],[5,version5Hash],[6,version6Hash]]) test('archived physics '+version+' can still publish and pay its original cars', async () => {
+  const {db, manifest, act, open, state, raw, hashes, anchor, publish} = await setup(2, true, version);
+  const archive = path.join(__dirname, 'verifiers', digest + '.mjs');
+  assert.equal(createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), digest);
+  await assert.rejects(open({...manifest, verifierHash: officialHash}), /UnknownOfficialVerifier/);
+  await assert.rejects(open({...manifest,courseId:'quarry'}),/InvalidCourse/);
+  const swapped=structuredClone(manifest);swapped.players[0].carType=version===6?'unknown':'classic';
+  await assert.rejects(open(swapped), /InvalidDuelPlayer/);
+  await open(manifest);
+  await anchor();
+  const invalid=version===4 ? [1,0,1,0,0,1] : [1,0,1,0,0];
+  await assert.rejects(publish([[invalid],raw[1]]), /InvalidDuelInput/);
+  await publish();
+  const saved = await state();
+  const oldVerifier = await import('./verifiers/' + digest + '.mjs');
+  assert.deepEqual(saved.results, oldVerifier.verifyDuel(manifest,raw,[null,null]));
+  await act(0, 'duelCommit', [raceId,hashes[0]]);
+  await act(0, 'duelConfirm', [raceId,hashes,saved.results,saved.resultHash]);
+  assert.equal((await state()).playerStatus[0], 'claimed');
+  assert.equal((await db.invoke('A', 'GetAsset', String(manifest.players[0].config[0]))).busy, 0);
+});
 
 test('one finisher can claim after signed withdrawals, a timeout and an in-flight quit without releasing a newer car lock', async () => {
   const {db, manifest, players, raw, act, open, state, anchor, publish} = await setup(4);
@@ -203,8 +250,8 @@ test('one finisher can claim after signed withdrawals, a timeout and an in-fligh
   await publish(logs);
   const view = await state();
   assert.deepEqual(view.playerStatus, ['withdrawn', 'dnf', 'withdrawn', 'eligible']);
-  assert.deepEqual(view.results[0], {id:quit.id, rank:null,totalMs:null,dnfStep:0});
-  assert.deepEqual(view.results[1], {id:offline.id, rank:null,totalMs:null,dnfStep:24000});
+  assert.deepEqual(view.results[0], {id:quit.id, rank:null,totalMs:null,dnfStep:0,courseId:manifest.courseId});
+  assert.deepEqual(view.results[1], {id:offline.id, rank:null,totalMs:null,dnfStep:24000,courseId:manifest.courseId});
   assert.equal(view.results[2].id, late.id);
   assert.ok(view.results[2].rank > 0);
   assert.equal(view.results[3].id, finisher.id);

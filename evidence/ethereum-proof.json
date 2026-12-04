@@ -1,0 +1,51 @@
+{
+  "network": "隔离本地 EVM，驾驶策略输入和加速验收时钟",
+  "checks": [
+    "从链上固定的发车规则和原始输入复算名次、分段、毫秒用时",
+    "独立命令行读取指定节点并验证奖品抽取",
+    "拒绝修改成绩、删除输入和错误的合约地址",
+    "独立备份恢复缺失的主文件与验证程序"
+  ],
+  "race": "0x3b3617c8b34ab7e3d08ac9e675754ad43caa1dd177085714f49dfb2798827dcf",
+  "verified": true,
+  "chainId": 31337,
+  "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+  "rank": 1,
+  "totalMs": 78422,
+  "sectors": [
+    39.414,
+    39.008
+  ],
+  "inputCount": 344,
+  "rulesLocked": true,
+  "replayHash": "0xcb6ca765ab4fce8e18f310cfaff88e74216deb76893f1ca13cd8fb0ac0485915",
+  "summaryHash": "0x6d0d1feedb2d87bc1cc2c88ec242dc95f4c384903742ac75d429b5e1bcdd2a6b",
+  "prize": 22,
+  "settled": true,
+  "randomness": {
+    "source": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+    "requestId": "1",
+    "ready": true,
+    "word": "10354580323135746499682337824927175428706661049470223227577831083979864790469",
+    "roll": 469,
+    "model": 3,
+    "edition": 0
+  },
+  "receipts": [
+    {
+      "hash": "0x83f93da832055834258d13fdecbbc70aff1fd1315cfac86506dceec680fbc786",
+      "block": 45,
+      "status": 1
+    },
+    {
+      "hash": "0x59bda5e48d4b0f0b0d59b6f64bf11008e04bd34767e03b4500585d90fac5d8fb",
+      "block": 46,
+      "status": 1
+    },
+    {
+      "hash": "0x2e7e00152fe668ca0d8746ab149fdd59f1b3e5e4730384b0fd7b31ca2e494372",
+      "block": 47,
+      "status": 1
+    }
+  ]
+}

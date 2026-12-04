@@ -49,10 +49,14 @@ function makePractice(){
   if(kind===1){const b=best(4,a.key,p,w);if(b)match(o,b,b.price)}
  }
  function settle(w,r){let rec=db.records.find(x=>x.id===r.id);if(rec)return rec;check(r.done,'尚未完赛');
-  const rankNow=rank(r),random=Math.floor(Math.random()*10000),reward=drop(rankNow,random,Math.floor(Math.random()*1000000));let prize=0;
+  const course=courseById(r.courseId);
+  const rankNow=rank(r),random=Math.floor(Math.random()*10000),reward=drop(rankNow,random,Math.floor(Math.random()*1000000),course.id);let prize=0;
   if(reward){const p=make(w,reward.model,reward.edition);prize=p.id;p.origin=r.id;p.originRank=rankNow}
-  rec={id:r.id,driver:r.driver,address:w,rank:rankNow,total:r.sectors[1],sectors:splitTimes(r),config:r.config,spec:r.spec,standings:standings(r),prize,tx:[],odds:1,pool:1};
-  db.records.push(rec);db.replays[r.id]={trace:r.trace,inputs:r.inputs,config:r.config,physicsVersion:r.physicsVersion||1};if(r.config[0])asset(r.config[0]).busy=0;save();return rec;
+  rec={id:r.id,driver:r.driver,address:w,rank:rankNow,total:r.sectors[1],sectors:splitTimes(r),config:r.config,spec:r.spec,standings:standings(r),prize,tx:[],odds:1,pool:course.poolVersion};
+  const replay={trace:r.trace,inputs:r.inputs,config:r.config,physicsVersion:r.physicsVersion||1};
+  if(r.physicsVersion>=7){rec.courseId=course.id;replay.courseId=course.id}
+  if(r.physicsVersion>=5){rec.carType=r.carType;replay.carType=r.carType}
+  db.records.push(rec);db.replays[r.id]=replay;if(r.config[0])asset(r.config[0]).busy=0;save();return rec;
  }
  if(!db){db={assets:[],orders:[],records:[],runs:{},replays:{},bal:{托管:0},history:[]};
   Object.values(accounts).forEach(w=>db.bal[w]=10000);
@@ -64,16 +68,17 @@ function makePractice(){
  }
  return async function(route,b){const w=accounts[b.wallet];if(!w)throw Error('钱包无效');
   for(const o of db.orders)if(o.status===1&&o.expires<=now())close(o,w);
-  if(route==='state'){let a=db.runs[w];if(a&&(a.done&&db.records.some(r=>r.id===a.id)||Date.now()-a.ms>240000))a=null;return {wallet:b.wallet,address:w,wallets:accounts,balance:db.bal[w],escrow:db.bal["托管"],assets:db.assets,orders:db.orders,records:db.records,history:db.history,contracts:{},active:a}}
+  if(route==='state'){let a=db.runs[w];if(a&&(a.done&&db.records.some(r=>r.id===a.id)||Date.now()-a.ms>240000))a=null;return {wallet:b.wallet,address:w,wallets:accounts,balance:db.bal[w],escrow:db.bal["托管"],assets:db.assets,orders:db.orders,records:db.records,history:db.history,contracts:{},courseIds:Object.keys(COURSES),active:a}}
   if(route==='tx'){
    if(b.fn==='fit'&&b.expectedSlot!==undefined)check(asset(b.args[0]).parts[b.args[1]]===b.expectedSlot,'槽内配件已更换，请核对最新配置后重新装配');
    const backup=JSON.stringify(db);try{action(w,b.fn,b.args);save()}catch(e){db=JSON.parse(backup);throw e}return {id:'练习操作'}
   }
   if(route==='job')return {status:'练习已完成'};
-  if(route==='start'){const keep=db.runs[w];if(keep&&!keep.done&&Date.now()-keep.ms<240000){if(b.controlStream&&!keep.controlStream){sample(keep,Date.now());enableControls(keep)}return b.controlStream?raceFrame(keep):keep;}
+  if(route==='start'){const keep=db.runs[w];if(keep&&Date.now()-keep.ms<240000&&(!keep.done||!db.records.some(v=>v.id===keep.id))){if(b.controlStream&&!keep.controlStream){sample(keep,Date.now());enableControls(keep)}return b.controlStream?raceFrame(keep):keep;}
    const car=b.car?asset(b.car):null;if(car)check(car.owner===w&&!car.lock&&car.busy<=now()&&car.model===0&&car.parts.every(Boolean),'车辆不可参赛');
    const config=car?[car.id,...car.parts]:[0,0,0,0],spec=car?car.parts.map(id=>asset(id).model):[1,3,5];
-   if(car)car.busy=now()+300;const r=newRun(Date.now()+3000,'练习-'+Date.now().toString(16),b.wallet,config,spec);if(b.controlStream)enableControls(r);db.runs[w]=r;save();return b.controlStream?raceFrame(r):r}
+   const r=newRun(Date.now()+3000,'练习-'+Date.now().toString(16),b.wallet,config,spec,CURRENT_PHYSICS_VERSION,b.carType,b.courseId);
+   if(car)car.busy=now()+300;if(b.controlStream)enableControls(r);db.runs[w]=r;save();return b.controlStream?raceFrame(r):r}
   const r=db.runs[w];if(route==='replay')return db.replays[b.id];if(route==='finish'&&db.records.some(v=>v.id===b.id&&v.address===w))return db.records.find(v=>v.id===b.id&&v.address===w);
   check(r&&r.id===b.id,'赛事编号无效');if(route==='drive'){const now=Date.now(),stream=r.controlStream&&Array.isArray(b.changes);
    if(stream){receiveControls(r,b.changes,now);advanceRun(r,now)}else input(r,b.keys,now);

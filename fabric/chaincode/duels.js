@@ -11,7 +11,8 @@ const activeKey = id => 'active-duel:' + id;
 const ended = race => race.status === 'settled' || race.status === 'closed';
 const gridLanes = {2: [-0.35, 0.35], 3: [-0.55, 0, 0.55], 4: [-0.6, -0.2, 0.2, 0.6]};
 const sizedArray = (value, count) => Array.isArray(value) && value.length === count;
-const receipt = race => ({id: race.manifest.id, status: race.status, prizes: race.prizes});
+const courseField = race => race.manifest.courseId ? {courseId:race.manifest.courseId} : {};
+const receipt = race => ({id: race.manifest.id, ...courseField(race), status: race.status, prizes: race.prizes});
 
 function hash(value) {
   const json = JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item)
@@ -55,17 +56,20 @@ async function close(db, race, reason) {
   return save(db, race);
 }
 
-function checkManifest(m) {
+function checkManifest(m, rules) {
   const lanes = Array.isArray(m?.players) && gridLanes[m.players.length];
-  requireThat(m && typeof m.id === 'string' && HASH.test(m.id) && m.physicsVersion === 4 &&
+  requireThat(m && typeof m.id === 'string' && HASH.test(m.id) && [4,5,6,rules.CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) &&
     typeof m.verifierHash === 'string' && digestPattern.test(m.verifierHash) &&
     uint(m.seed) && m.seed <= 0xffffffff && m.stepMs === 10 && m.initial?.step === 0 &&
     lanes && sizedArray(m.initial.lanes, lanes.length) && lanes.every((x, i) => m.initial.lanes[i] === x),
     'InvalidDuelManifest');
-  requireThat(m.finishPolicy === individual.policy || (m.finishPolicy === undefined && m.players.length === 2),
+  requireThat(m.physicsVersion>=7 ? rules.validCourseId(m.courseId) : m.courseId===undefined,'InvalidCourse');
+  requireThat(m.finishPolicy === individual.policy ||
+    (m.physicsVersion === 4 && m.finishPolicy === undefined && m.players.length === 2),
     'UnsupportedFinishPolicy');
   for (const p of m.players) {
-    requireThat(p && typeof p.id === 'string' && playerID.test(p.id) && Array.isArray(p.config) &&
+    requireThat(p && typeof p.id === 'string' && playerID.test(p.id) &&
+      (m.physicsVersion === 4 ? p.carType === undefined : rules.validCarType(p.carType,m.physicsVersion)) && Array.isArray(p.config) &&
       p.config.length === 4 && p.config.every(uint) && Array.isArray(p.spec) && p.spec.length === 3 &&
       p.spec.every((model, i) => model === 1 + i * 2 || model === 2 + i * 2), 'InvalidDuelPlayer');
   }
@@ -100,7 +104,7 @@ async function lockPlayer(db, p, race) {
 }
 
 async function open(db, manifest) {
-  checkManifest(manifest);
+  checkManifest(manifest, await import('./verifiers/individual-v1.mjs'));
   const existing = await db.load(raceKey(manifest.id));
   const manifestHash = hash(manifest);
   if (existing) {
@@ -137,18 +141,19 @@ async function commitInputs(db, actor, [id, digest], envelope) {
   if (race.commitments[i] === digest) return receipt(race);
   requireThat(!race.commitments[i], 'InputsAlreadyCommitted');
   race.commitments[i] = digest;
-  race.commitProofs[i] = {envelope, tx: db.stub.getTxID()};
+  race.commitProofs[i] = {envelope, ...courseField(race), tx: db.stub.getTxID()};
   return save(db, race);
 }
 
-function checkLog(log) {
+function checkLog(log, version) {
   requireThat(Array.isArray(log) && log.length <= 8192, 'InvalidDuelLog');
   let priorStep = 0;
   for (const [index, row] of log.entries()) {
-    requireThat(Array.isArray(row) && row.length === 5, 'InvalidDuelInput');
-    const [seq, step, gas, brake, steering] = row;
+    requireThat(Array.isArray(row) && row.length === (version >= 5 ? 6 : 5), 'InvalidDuelInput');
+    const [seq, step, gas, brake, steering, nitro] = row;
     requireThat(seq === index + 1 && uint(step) && step >= priorStep && step < 24000 &&
-      (gas === 0 || gas === 1) && (brake === 0 || brake === 1) && [-1, 0, 1].includes(steering),
+      (gas === 0 || gas === 1) && (brake === 0 || brake === 1) && [-1, 0, 1].includes(steering) &&
+      (version < 5 || nitro === 0 || nitro === 1),
       'InvalidDuelInput');
     priorStep = step;
   }
@@ -163,7 +168,7 @@ async function reveal(db, id, logs) {
     count === 2 ? 'BothCommitmentsRequired' : 'AllCommitmentsRequired');
   requireThat(sizedArray(logs, count), 'InvalidDuelLog');
   for (const [i, log] of logs.entries()) {
-    checkLog(log);
+    checkLog(log, race.manifest.physicsVersion);
     requireThat(hash(log) === race.commitments[i], 'DuelInputHashMismatch');
   }
   if (race.status === 'review' || race.status === 'settled') return receipt(race);
@@ -292,7 +297,7 @@ async function publishDuelRecords(ctx, id, logsJSON) {
   const logs = parse(logsJSON, 'InvalidDuelLog');
   requireThat(sizedArray(logs, race.manifest.players.length), 'InvalidDuelLog');
   for (const [i, log] of logs.entries()) {
-    checkLog(log);
+    checkLog(log, race.manifest.physicsVersion);
     requireThat(hash(log) === race.inputHashes[i], 'DuelInputHashMismatch');
   }
   if (race.resultHash) return receipt(race);

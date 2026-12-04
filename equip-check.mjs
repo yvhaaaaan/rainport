@@ -17,12 +17,12 @@ const chain=path.join(temp,'chain-snapshot');
 fs.mkdirSync(site);
 fs.mkdirSync(out,{recursive:true});
 copySnapshot(fixture,chain);
-for(const name of ['Archive.sol','server.mjs','driver-sync.mjs','racer-profiles.mjs','physics.mjs',
-  'index.html','style.css','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp']){
+for(const name of ['Archive.sol','server.mjs','ethereum-accounts.mjs','evm-proof.mjs','evm-proof-page.mjs','evm-rules.mjs','driver-sync.mjs','racer-profiles.mjs','course-racer-profiles.mjs','courses.mjs','physics.mjs','car-types.mjs',
+  'index.html','style.css','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp','quarry-cover.webp','alpine-cover.webp']){
   fs.copyFileSync(path.join(root,name),path.join(site,name));
 }
 fs.symlinkSync(path.join(root,'node_modules'),path.join(site,'node_modules'),process.platform==='win32'?'junction':'dir');
-execFileSync(process.execPath,[path.join(root,'build-practice.mjs'),site],{stdio:'inherit'});
+execFileSync(process.execPath,[path.join(root,'build-client.mjs'),site],{stdio:'inherit'});
 process.env.PORT=process.env.EQUIP_CHECK_PORT||'19477';
 process.env.RPC_PORT=process.env.EQUIP_CHECK_RPC||'19445';
 process.env.RAINPORT_DATA=chain;

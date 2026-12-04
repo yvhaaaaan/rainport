@@ -10,21 +10,23 @@ import {Contract} from 'ethers';
 import {botPilot} from './physics.mjs';
 import {makePrediction} from './driver-sync.mjs';
 import {copySnapshot} from './snapshot.mjs';
+import {rewardArt} from './reward-art.mjs';
+import {partStyleName} from './part-styles.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const reviewIndex=process.argv.indexOf('--review');
 const reviewRoot=reviewIndex<0?null:path.resolve(process.argv[reviewIndex+1]);
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'rainport-reward-check-'));
 const site=path.join(temp,'site'),data=path.join(temp,'data');
-const out=path.join(root,'evidence','rewards');
+const out=process.env.REWARD_CHECK_OUTPUT??path.join(root,'evidence','rewards');
 fs.mkdirSync(site);fs.mkdirSync(out,{recursive:true});
 copySnapshot(reviewRoot?path.join(reviewRoot,'data'):path.join(root,'demo-seed'),data);
-for(const name of ['Archive.sol','server.mjs','driver-sync.mjs','racer-profiles.mjs','physics.mjs','index.html',
- 'style.css','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp']){
+for(const name of ['Archive.sol','server.mjs','ethereum-accounts.mjs','evm-proof.mjs','evm-proof-page.mjs','evm-rules.mjs','driver-sync.mjs','racer-profiles.mjs','course-racer-profiles.mjs','courses.mjs','physics.mjs','car-types.mjs','index.html',
+ 'style.css','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp','quarry-cover.webp','alpine-cover.webp']){
  fs.copyFileSync(path.join(root,name),path.join(site,name));
 }
 fs.symlinkSync(path.join(root,'node_modules'),path.join(site,'node_modules'),process.platform==='win32'?'junction':'dir');
-execFileSync(process.execPath,[path.join(root,'build-practice.mjs'),site],{stdio:'inherit'});
+execFileSync(process.execPath,[path.join(root,'build-client.mjs'),site],{stdio:'inherit'});
 process.env.RAINPORT_DATA=data;
 process.env.PORT=process.env.REWARD_CHECK_PORT||'19577';
 process.env.RPC_PORT=process.env.REWARD_CHECK_RPC||'19545';
@@ -191,7 +193,11 @@ try{
  const firstSequence=await cardSequence();assert(firstSequence.length>10);
  const stopped=await until(()=>js(`(()=>{const reel=document.querySelector('.reward-reel[data-phase="landed"]');if(!reel)return null;const card=reel.querySelector('.reward-card.is-winner'),needle=reel.querySelector('.reward-pointer');const a=card.getBoundingClientRect(),b=needle.getBoundingClientRect();return {model:Number(card.dataset.model),edition:Number(card.dataset.edition),offset:Math.abs(a.left+a.width/2-b.left-b.width/2)};})()`),'指针停稳',11000,16);
  assert.equal(stopped.model,prize.model);assert.equal(stopped.edition,prize.edition);assert(stopped.offset<4,JSON.stringify(stopped));
+ const expectedArt=rewardArt(prize.model,a.prize),style=partStyleName(prize.model,a.prize);
+ assert.equal(await js("document.querySelector('.reward-card.is-winner img').src"),expectedArt);
  report.winner=stopped;await shot('landed');await has(result);await shot('revealed');
+ assert.equal(await js("document.querySelector('.finish-part img').src"),expectedArt);
+ assert((await text()).includes(style));
  await click('装配掉落部件');await has('#workshop-part');
  assert.equal(await js("document.querySelector('#workshop-part').value"),String(a.prize));
  report.checks.push('真实完赛进入封箱、停卡居中揭晓并定位实际掉落件的装配预览');

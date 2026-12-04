@@ -1,19 +1,24 @@
-import {CUT,clamp,curvature,partDynamics,raceCar} from './physics.mjs';
+import {clamp,curvature,partDynamics,raceCar} from './physics.mjs';
+import {COURSES,courseById,surfaceWetness} from './courses.mjs';
 
 // Group meaningful bends by direction once. Broad transitions between them give
 // the driver space to straighten the wheel before the next turn is called.
-const bends=[];
-let active;
-for(let d=0;d<=CUT;d+=4){
-  const k=curvature(d);
-  if(Math.abs(k)<1/800){active=null;continue}
-  const turn=k>0?'right':'left';
-  if(!active||active.turn!==turn){
-    active={turn,entry:d,apex:d,end:d,peak:0};bends.push(active);
+function findBends(course){
+  const bends=[];
+  let active;
+  for(let d=0;d<=course.length;d+=4){
+    const k=curvature(d,course.id);
+    if(Math.abs(k)<1/800){active=null;continue}
+    const turn=k>0?'right':'left';
+    if(!active||active.turn!==turn){
+      active={turn,entry:d,apex:d,end:d,peak:0};bends.push(active);
+    }
+    active.end=d;
+    if(Math.abs(k)>active.peak){active.peak=Math.abs(k);active.apex=d}
   }
-  active.end=d;
-  if(Math.abs(k)>active.peak){active.peak=Math.abs(k);active.apex=d}
+  return bends;
 }
+const routeBends=Object.fromEntries(Object.values(COURSES).map(c=>[c.id,findBends(c)]));
 
 export function courseNote(r){
   if(r.done)return null;
@@ -23,20 +28,22 @@ export function courseNote(r){
     const right=r.x<0;
     return {turn:right?'right':'left',name:right?'向右回到路面':'向左回到路面',detail:'松油轻打方向',brake:false,recovering:true};
   }
-  if(r.d>=CUT)return null;
+  const course=courseById(r.courseId);
   const speed=Math.hypot(r.v,r.bodySideSpeed||0);
-  const bend=bends.find(b=>b.end>=r.d);
+  const bend=routeBends[course.id].find(b=>b.end>=r.d);
   const preview=clamp(speed*2.7+30,90,185);
   if(!bend||bend.entry-r.d>preview)return null;
   const before=r.d<bend.entry,apexDistance=Math.max(0,bend.apex-r.d);
-  const severity=r.d<bend.apex?bend.peak:Math.abs(curvature(r.d));
+  const severity=r.d<bend.apex?bend.peak:Math.abs(curvature(r.d,course.id));
   const tire=partDynamics[r.spec[1]],wing=partDynamics[r.spec[2]];
   // A conservative centreline advisory reserves 22% of grip for corrections.
   // Solve v²*k = mu*(g + downforce*v²/mass); this does not operate the pedals.
-  const grip=.78*tire.wetFriction;
+  const wet=surfaceWetness(Math.max(r.d,bend.apex),course.id);
+  const friction=.99+wet*(tire.wetFriction-.99);
+  const grip=.78*friction;
   const limitSq=grip*raceCar.gravity/Math.max(.0001,severity-grip*wing.downforce/raceCar.mass);
   const targetKmh=Math.floor(Math.sqrt(limitSq)*3.6/5)*5;
-  const brakingDistance=speed*.65+Math.max(0,speed*speed-limitSq)/(2*.54*tire.wetFriction*raceCar.gravity);
+  const brakingDistance=speed*.65+Math.max(0,speed*speed-limitSq)/(2*.54*friction*raceCar.gravity);
   const brake=speed*3.6>targetKmh+5 && apexDistance<=brakingDistance;
   const name=bend.turn==='right'?'右弯':'左弯';
   const metres=n=>Math.ceil(n/10)*10+' m';

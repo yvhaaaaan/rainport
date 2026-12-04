@@ -170,6 +170,8 @@ export async function fabricLedger() {
     const genesis = common.Block.deserializeBinary(await qscc.evaluateTransaction('GetBlockByNumber', config.channel, '0'));
     const wallets = await walletIds(sessions);
     verifyWallets(wallets, await evaluate(contract, 'GetWallets'));
+    const capabilities=await evaluate(contract,'GetPlayerDomain');
+    const courseIds=capabilities.courseIds ?? ['rainport'];
     const binding = [config.channel, config.chaincode, Buffer.from(genesis.getHeader().getDataHash_asU8()).toString('hex'),
       ...Object.values(wallets)].join('/');
     const meta = {archive: config.chaincode, credits: config.chaincode, chainId: config.channel, rpc: config.endpoint};
@@ -212,8 +214,8 @@ export async function fabricLedger() {
     const relay = (name, ...args) => submit(contract, config, name, args, {
       findReceipt: receipt, onCommit: committed => receipts.set(committed.hash, committed),
     });
-    return {wallets, op, meta, binding, receipt, snapshot, stop,
-      playerDomain: () => evaluate(contract, 'GetPlayerDomain'),
+    return {wallets, op, meta, binding, receipt, snapshot, stop, courseIds,
+      playerDomain: () => Promise.resolve(capabilities),
       player: id => evaluate(contract, 'GetPlayer', id),
       playerAction: envelope => relay('PlayerAction', JSON.stringify(envelope)),
       marketState: () => evaluate(contract, 'Snapshot'),

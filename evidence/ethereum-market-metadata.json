@@ -1,0 +1,150 @@
+{
+  "chainId": 31337,
+  "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+  "credits": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "checks": [
+    {
+      "check": "外部钱包可解码中文元数据和自包含 SVG，掉落来源与原车手在转手后保持一致",
+      "genesis": {
+        "name": "W3 高下压力尾翼 #019",
+        "attributes": {
+          "型号": "W3 高下压力尾翼",
+          "发行版": "精良",
+          "来源": "初始发行",
+          "获得者": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
+        }
+      },
+      "prize": 22,
+      "label": {
+        "name": "W3 高下压力尾翼 #022",
+        "attributes": {
+          "型号": "W3 高下压力尾翼",
+          "发行版": "精良",
+          "来源": "0x54a537a44348a114c6c168aca85f8a849a9df42432577d9f02d40a5bf119a2d0",
+          "获得者": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+          "获得名次": 1
+        }
+      },
+      "minted": {
+        "hash": "0x80c073813ff4d45f3b0d577b4e7d39fd51f55bfbcceda933bb96e6c385a8c092",
+        "block": 47,
+        "blockHash": "0x7bfe6fce92a13278e2acce1926694a0c6da05040cbbc034bc729cd3225b74ecd",
+        "status": 1,
+        "gas": 232822
+      },
+      "moved": {
+        "hash": "0xfc96dedb78e462edd369b6c0213af4686f9df5606a19a58104249f9aaa9f889c",
+        "block": 48,
+        "blockHash": "0xbaba9ab2b840be7f53012b23619a926e2f87909e62415ff14ef2c6155bc6a2cf",
+        "status": 1,
+        "gas": 55596
+      }
+    },
+    {
+      "check": "跨价格层、同价先挂、排除自己的订单，跳过到期订单并允许第三方解锁托管",
+      "listings": [
+        {
+          "id": 7,
+          "token": 14,
+          "price": 65537,
+          "role": "港务车队",
+          "closed": true
+        },
+        {
+          "id": 8,
+          "token": 7,
+          "price": 16777217,
+          "role": "A",
+          "closed": true
+        },
+        {
+          "id": 9,
+          "token": 20,
+          "price": 255,
+          "role": "C",
+          "closed": true
+        },
+        {
+          "id": 10,
+          "token": 15,
+          "price": 65537,
+          "role": "港务车队",
+          "closed": true
+        }
+      ],
+      "timed": {
+        "hash": "0x53a79d8c0105615cf0f97362c6d24ed96b48d6baa2cedac3125c8da43a633f4c",
+        "block": 61,
+        "blockHash": "0xd2e1c55768e909a7a4ea2fd71c4a93f28427caee4642de1483da4b6175a93e0f",
+        "status": 1,
+        "gas": 335613
+      },
+      "released": {
+        "hash": "0x2ede44330eedec2fc767cf976b9fdab1d39e3e58a951cf16894acf044a17227b",
+        "block": 64,
+        "blockHash": "0x2a3f74c1021bfae8b4a12cfbf4afc383a673f0644edb963cf95d2c395feca0fa",
+        "status": 1,
+        "gas": 71934
+      }
+    },
+    {
+      "check": "同规格新增 128 张已撤订单后，挂求购与撮合的 Gas 对比差值小于 1500"
+    }
+  ],
+  "historyGas": [
+    {
+      "cancelled": 0,
+      "orderCountBefore": 14,
+      "bid": {
+        "hash": "0x005c0b4a79cde0a0d2d5af34dec9ca8a41efac10e7bf5fe3ae8c521e1c8c2355",
+        "block": 69,
+        "blockHash": "0x7e470bd5789be4a0f9192a5fc6e9f7ff69b0f8191718b059073ea910629214dd",
+        "status": 1,
+        "gas": 335613
+      },
+      "match": {
+        "hash": "0x709c0eef1a82e431624d98b7db7f39903c630268a34d8a9587f46402621c420f",
+        "block": 70,
+        "blockHash": "0xbb5ef53647fbaa5d2bf4d344b5c29bde69f0851bedb4ceb64bc837d5dca5f5f1",
+        "status": 1,
+        "gas": 440557
+      }
+    },
+    {
+      "cancelled": 32,
+      "orderCountBefore": 48,
+      "bid": {
+        "hash": "0xe1babdc1536c51b19be98119f1335503d325412fc379e5728b890d0cead9ae7a",
+        "block": 136,
+        "blockHash": "0x68c22ee3ceb52a74cbfd52a456acfa6dcdb0349d8a2b155d9532b1f8ef0bee17",
+        "status": 1,
+        "gas": 335613
+      },
+      "match": {
+        "hash": "0x8a00fff27b9167f34d50ba8df322c017219c748919068f4e7f05b550d7712dd0",
+        "block": 137,
+        "blockHash": "0xac3763cf43a3063fb66b7f046196d1ce3f26849c20c84ed4be468e836f9bf81f",
+        "status": 1,
+        "gas": 440557
+      }
+    },
+    {
+      "cancelled": 128,
+      "orderCountBefore": 146,
+      "bid": {
+        "hash": "0x0df3a977869a62796e96375942d54bdbdfff5dd67b0bb89157bdf56b8d8ae890",
+        "block": 331,
+        "blockHash": "0xd58f05f7fe0acd3c99bd5baeccd880c945854d4b68e688fc21dc72b441f4f94a",
+        "status": 1,
+        "gas": 335613
+      },
+      "match": {
+        "hash": "0x685f9725c829f7d06a0a90f6cf4342c9bf12b06c44918be2898e1f66f874a6b0",
+        "block": 332,
+        "blockHash": "0x0464ff890004a18f55b35c40b038e2bcd2459cecf377b629dab32338762b7b37",
+        "status": 1,
+        "gas": 440557
+      }
+    }
+  ]
+}

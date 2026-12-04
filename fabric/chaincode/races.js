@@ -48,15 +48,15 @@ async function draw(db, [id, driver]) {
   return race.prize;
 }
 
-async function award(db, id, driver, rank) {
+async function award(db, id, driver, rank, course=null) {
   const hash = createHash('sha256').update('RAINPORT_FABRIC_MOCK_V1\x00' + id + '\x00' + driver).digest('hex');
   const random = BigInt('0x' + hash);
   const edition = tier(rank, Number(random % 10000n));
   let prize = 0;
   if (edition) {
-    const pool = edition === 1 ? [1, 3, 5, 4] : [4, 2, 6];
+    const pool = course ? course.pools[edition-1] : edition === 1 ? [1, 3, 5, 4] : [4, 2, 6];
     const pick = Number((random / 10000n) % BigInt(pool.length));
-    prize = await db.issue(driver, pool[pick], edition - 1, id, rank);
+    prize = await db.issue(driver, pool[pick], edition - 1, id, rank, course?.id);
   }
   return prize;
 }

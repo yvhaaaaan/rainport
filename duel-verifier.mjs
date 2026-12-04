@@ -1,4 +1,7 @@
-import {L, botD, botX, newRun, tick} from './physics.mjs';
+import {botD, botX, CURRENT_PHYSICS_VERSION, newRun, tick, validCarType} from './physics.mjs';
+import {COURSES, courseById, validCourseId} from './courses.mjs';
+export {CURRENT_PHYSICS_VERSION,validCarType,courseById,validCourseId};
+export const courseIds=Object.keys(COURSES);
 
 export const STEP_MS = 10;
 export const MAX_STEPS = 24000;
@@ -19,21 +22,24 @@ export function startingLanes(n) {
   return [...GRID_LANES[n-2]];
 }
 
-export function validControls(keys) {
-  return Array.isArray(keys) && keys.length === 3 && [0, 1].includes(keys[0]) &&
-    [0, 1].includes(keys[1]) && [-1, 0, 1].includes(keys[2]);
+export function validControls(keys, version = 4) {
+  return Array.isArray(keys) && keys.length === (version >= 5 ? 4 : 3) &&
+    [0, 1].includes(keys[0]) && [0, 1].includes(keys[1]) && [-1, 0, 1].includes(keys[2]) &&
+    (version < 5 || [0, 1].includes(keys[3]));
 }
 
 function validateManifest(m) {
   if (!m || !/^0x[0-9a-f]{64}$/.test(m.id) || !/^[0-9a-f]{64}$/.test(m.verifierHash) ||
-      m.physicsVersion !== 4 || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
+      ![4,5,6,CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
+      (m.physicsVersion >= 7 ? !validCourseId(m.courseId) : m.courseId !== undefined) ||
       m.seed < 0 || m.seed > 0xffffffff || m.initial?.step !== 0 ||
       !Array.isArray(m.players) || !validCapacity(m.players.length) ||
-      (m.finishPolicy !== undefined && m.finishPolicy !== 'individual-v1') ||
+      (m.finishPolicy !== 'individual-v1' && (m.physicsVersion >= 5 || m.finishPolicy !== undefined)) ||
       !Array.isArray(m.initial.lanes) || m.initial.lanes.length !== m.players.length ||
       startingLanes(m.players.length).some((x, i) => x !== m.initial.lanes[i])) throw Error('无法识别本场发车规则');
   for (const player of m.players) {
-    if (!player || typeof player.id !== 'string' || !player.id || !Array.isArray(player.config) ||
+    if (!player || typeof player.id !== 'string' || !player.id ||
+        (m.physicsVersion === 4 ? player.carType !== undefined : !validCarType(player.carType,m.physicsVersion)) || !Array.isArray(player.config) ||
         player.config.length !== 4 || !player.config.every(n => Number.isSafeInteger(n) && n >= 0) ||
         !Array.isArray(player.spec) || player.spec.length !== 3 ||
         player.spec.some((model, i) => ![i*2+1, i*2+2].includes(model))) throw Error('发车配置无效');
@@ -46,8 +52,8 @@ export function createDuelWorld(manifest) {
   // newRun selects the prerecorded AI profiles from the last four seed digits.
   const gridSeed = ((manifest.seed >>> 16) ^ (manifest.seed & 0xffff)).toString(16).padStart(4, '0');
   const botCount = 8 - manifest.players.length;
-  const cars = manifest.players.map(({id, config, spec}, i) => {
-    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion);
+  const cars = manifest.players.map(({id, config, spec, carType}, i) => {
+    const car = newRun(0, gridSeed, id, config, spec, manifest.physicsVersion, carType, manifest.courseId);
     car.x = manifest.initial.lanes[i];
     car.dnfStep = null;
     car.bots.length = botCount;
@@ -68,7 +74,8 @@ function withdrawAtStep(world, logs, withdrawals) {
     // Inputs accepted on the withdrawal boundary did not advance the car.
     while (logs[i][world.cursors[i]]?.[1] === world.step) world.cursors[i]++;
     car.dnfStep = world.step;
-    car.keys = [0,0,0];
+    car.keys.fill(0);
+    if (car.physicsVersion >= 5) car.nitroActive = false;
     car.v = 0;
   }
 }
@@ -100,7 +107,10 @@ export function advanceDuel(world, logs, targetStep, withdrawals = []) {
   }
   if (world.individual && world.step === MAX_STEPS) {
     for (const car of world.cars) {
-      if (!classified(car)) { car.dnfStep = MAX_STEPS; car.keys = [0,0,0]; car.v = 0; }
+      if (!classified(car)) {
+        car.dnfStep = MAX_STEPS; car.keys.fill(0); car.v = 0;
+        if (car.physicsVersion >= 5) car.nitroActive = false;
+      }
     }
   }
   return world;
@@ -108,16 +118,18 @@ export function advanceDuel(world, logs, targetStep, withdrawals = []) {
 
 export function duelFrame(world) {
   const seconds = world.step * STEP_MS / 1000;
+  const course=courseById(world.cars[0].courseId);
   const bots = world.cars[0].bots.map((profile, index) => {
     const t = Math.max(0, seconds - world.delays[index]);
-    const d = botD(t, profile), totalMs = Math.round((profile[0] + profile[1] + world.delays[index]) * 1000);
+    const d = botD(t, profile,course.id), totalMs = Math.round((profile[0] + profile[1] + world.delays[index]) * 1000);
     return {id: 'ai-' + (index + 1), name: AI_NAMES[index], d, x: botX(t, profile, index),
-      v: (botD(t + 0.01, profile) - d) / 0.01, done: d >= L, totalMs};
+      v: (botD(t + 0.01, profile,course.id) - d) / 0.01, done: d >= course.length, totalMs};
   });
   const drivers = world.cars.map(car => ({
     id: car.driver, d: car.d, x: car.x, v: car.v, t: car.t, yaw: car.yaw, steer: car.steer,
     gear: car.gear, rpm: car.rpm, done: car.done, dnfStep: car.dnfStep, rank: null,
-    totalMs: car.done ? Math.round(car.sectors[1] * 1000) : null
+    totalMs: car.done ? Math.round(car.sectors[1] * 1000) : null,
+    ...(car.physicsVersion >= 5 ? {carType:car.carType, nitroMs:car.nitroMs, nitroActive:!!car.nitroActive} : {})
   }));
   // Stable grid order breaks a millisecond tie (and a live distance tie).
   const grid = [...drivers.filter(driver => driver.dnfStep === null), ...bots];
@@ -141,9 +153,9 @@ export function verifyDuel(manifest, logs, withdrawals) {
     if (!Array.isArray(log) || log.length > MAX_INPUTS) throw Error('驾驶记录长度无效');
     let lastStep = 0;
     log.forEach((event, index) => {
-      if (!Array.isArray(event) || event.length !== 5 || event[0] !== index + 1 ||
+      if (!Array.isArray(event) || event[0] !== index + 1 ||
           !Number.isSafeInteger(event[1]) || event[1] < lastStep || event[1] >= MAX_STEPS ||
-          !validControls(event.slice(2))) throw Error('驾驶记录序号、模拟步或输入无效');
+          !validControls(event.slice(2), manifest.physicsVersion)) throw Error('驾驶记录序号、模拟步或输入无效');
       lastStep = event[1];
     });
   }
@@ -152,6 +164,8 @@ export function verifyDuel(manifest, logs, withdrawals) {
   if (world.individual && withdrawals.some((record,i) => record && record.step !== world.cars[i].dnfStep))
     throw Error('退赛记录晚于该车手完赛');
   if (world.cursors.some((cursor, i) => cursor !== logs[i].length)) throw Error('记录包含完赛后的输入');
-  return duelFrame(world).drivers.map(({id, rank, totalMs, dnfStep}) => dnfStep === null
-    ? {id, rank, totalMs} : {id, rank, totalMs, dnfStep});
+  return duelFrame(world).drivers.map(({id, rank, totalMs, dnfStep}) => ({
+    id, rank, totalMs, ...(dnfStep === null ? {} : {dnfStep}),
+    ...(manifest.physicsVersion >= 7 ? {courseId:manifest.courseId} : {})
+  }));
 }

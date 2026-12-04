@@ -18,7 +18,7 @@ test('登录挑战、会话与房间席位只授权给相应签名车手', async
   }
   let duel;
   const ledger = {
-    playerDomain: () => ({domain}), player: id => profiles.get(id), asset: id => assets.get(id),
+    playerDomain: () => ({domain,courseIds:['rainport','quarry','alpine'],physicsVersion:7}), player: id => profiles.get(id), asset: id => assets.get(id),
     openDuel(manifest) {
       const empty = manifest.players.map(() => null);
       duel = {manifest,status:'racing',deadline:Math.floor(Date.now()/1000)+600,commitments:[...empty],
@@ -74,19 +74,25 @@ test('登录挑战、会话与房间席位只授权给相应签名车手', async
   await assert.rejects(api('action', {envelope:bobAction}, aliceToken), /玩家操作无效/);
   await assert.rejects(api('create', {car:5}, aliceToken), /归你所有/);
   assert.equal((await api('current', {}, aliceToken)).room, null);
-  const room = await api('create', {car:1,capacity:3}, aliceToken);
+  await assert.rejects(api('create', {car:1,capacity:3,carType:'unknown'}, aliceToken), /车型/);
+  assert.deepEqual((await api('domain',{})).courseIds,['rainport','quarry','alpine']);
+  const room = await api('create', {car:1,capacity:3,carType:'classic',courseId:'alpine'}, aliceToken);
+  assert.equal(room.courseId,'alpine');
   assert.deepEqual(room.members, [alice.id]);
   await assert.rejects(api('join', {code:room.code,car:1}, bobToken), /归你所有/);
   assert.deepEqual((await api('poll', {code:room.code}, aliceToken)).members, [alice.id]);
-  const drive = {code:room.code,id:alice.id,changes:[[1,1,0,0]]};
+  const drive = {code:room.code,id:alice.id,changes:[[1,1,0,0,1]]};
   await assert.rejects(api('drive', drive, bobToken), /不在这个房间/);
-  const waiting = await api('join', {code:room.code,car:5}, bobToken);
+  const waiting = await api('join', {code:room.code,car:5,carType:'prototype',courseId:'quarry'}, bobToken);
   assert.equal(waiting.phase,'waiting');
   assert.equal(duel,undefined);
   const race = await api('join', {code:room.code,car:9}, chenToken);
   assert.equal(race.phase, 'racing');
   assert.deepEqual(race.members, [alice.id,bob.id,chen.id]);
   assert.equal(race.manifest.finishPolicy,'individual-v1');
+  assert.equal(race.manifest.physicsVersion,7);
+  assert.equal(race.manifest.courseId,'alpine');
+  assert.deepEqual(race.manifest.players.map(p=>p.carType),['classic','prototype','gt']);
   assert.equal((await api('drive', drive, bobToken)).received, 1);
   assert.equal((await api('poll', {code:room.code}, aliceToken)).received, 0);
   for (const [driver,token] of [[alice,aliceToken],[chen,chenToken]]) {

@@ -1,0 +1,56 @@
+{
+  "network": "独立 Ganache 节点与本地异步协调器",
+  "course": "alpine",
+  "checks": [
+    "云岭山道真实规则复算通过，首次完赛返回待回传，重复查询未产生新区块或奖品",
+    "重启节点与网页后，由实时 HTTP 接口恢复原待开奖比赛，库存与历史记录均未提前发奖",
+    "协调器回传后钱包 C 可为 A 完成唯一铸造；HTTP 结算、藏品归属与独立重演一致",
+    "Chrome 两次打开同一领奖书签，回传前显示等待与请求编号，领奖交易确认后显示链上奖箱"
+  ],
+  "receipts": {
+    "LocalVRFCoordinator": {
+      "hash": "0xc5d1ec1a81febb2f9eeac8c1c8961f759e49e520598ffaa14c20bf93e940091d",
+      "block": 45
+    },
+    "RainportVRF": {
+      "hash": "0x8d47579c409bfcbc80d500e590061b2364c22cf025fc7fda387c0bfc78a6d478",
+      "block": 46
+    },
+    "select-local-fixture": {
+      "hash": "0x19217db2aca52860b948c24fcef375957f4207c5a6cb953169b909f56391ea4f",
+      "block": 47
+    },
+    "bind": {
+      "hash": "0x1d41444f838a280655a8aee044e25cc1377e5caee5634f70a5b652c3eb04a064",
+      "block": 48
+    },
+    "subscribe": {
+      "hash": "0x1cc0be2fd72c701eba494e03a4aec5784a2815badaa0a53dd40fa27926244884",
+      "block": 49
+    },
+    "verified-callback-fixture": {
+      "hash": "0x1ff546ffa6e7bedeafb2762bb59cf8bb968482e8c178cf587f8db9436ac44059",
+      "block": 53
+    },
+    "finalized-by-independent-wallet": {
+      "hash": "0xf43889bf7c280a387f3ae7d65871499d5c327c382737dd89bb749a326bdcd56b",
+      "block": 54
+    },
+    "request": {
+      "hash": "0x51d0a8046d68b8dcbf1b6e346fc961746b50f11ef3728baf75c79455c38cbd0f",
+      "block": 52
+    }
+  },
+  "race": "0x0c04dd6bba65f7e1ab26252b38f08df66d8af93efc13140c2c8c7d8f7dfddbfc",
+  "requestId": "1",
+  "verified": {
+    "rank": 1,
+    "totalMs": 99209,
+    "sectors": [
+      54.465,
+      44.744
+    ],
+    "inputCount": 589
+  },
+  "prize": 22
+}

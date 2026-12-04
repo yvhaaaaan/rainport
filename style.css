@@ -60,6 +60,19 @@ h1,h2,h3,p{margin:0}h2{font-size:clamp(1.45rem,2.5vw,2.1rem);line-height:1.35}h3
 .over{padding:clamp(20px,3vw,48px);width:max-content;max-width:80%}.track-label{display:flex;gap:.65rem;align-items:center;color:#ffb886;font-size:.83rem}.track-label:before{content:"";width:22px;height:3px;background:var(--orange)}
 .hero h1{font-size:clamp(55px,6.5vw,96px);letter-spacing:.04em;line-height:1.22;font-weight:850;text-shadow:0 2px 14px #10151445}.hero h1 span{display:inline-block;font-size:.23em;letter-spacing:.06em;margin:0 0 .5em .5em;color:#f0eee3;vertical-align:middle;writing-mode:vertical-rl}.hero p{margin:.25rem 0 1rem;color:#e0e7e2}
 .hero .lobby-race-car{font-weight:700;margin-bottom:.45rem;color:#ffe0c8}
+.course-picker{min-width:0;margin:0 0 14px;padding:0;border:0}
+.course-picker legend{padding:0 0 7px;font-weight:650}
+.course-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:7px}
+.course-options .course-option,#duel .course-options .course-option{position:relative;display:flex;margin:0;cursor:pointer}
+.course-option input{position:absolute;opacity:0;width:1px;height:1px}
+.course-option span{display:flex;flex-direction:column;width:100%;padding:9px 13px;border:1px solid var(--line);border-radius:6px;background:var(--panel);line-height:1.45}
+.course-option small{color:#bac5c3}
+.course-option input:checked+span{border-color:var(--orange);background:#302820;box-shadow:inset 3px 0 var(--orange)}
+.course-option input:focus-visible+span{outline:2px solid var(--paper);outline-offset:2px}
+.course-picker:disabled .course-option{cursor:default}
+.hero[data-course="quarry"] .hero-image{background-image:url("./quarry-cover.webp")}
+.hero[data-course="alpine"] .hero-image{background-image:url("./alpine-cover.webp")}
+@media(max-width:550px){.course-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.course-option span{padding:7px 5px 7px 8px}.course-option small{font-size:.69rem}.course-option strong{font-size:.92rem}}
 .hero-metrics{display:flex;gap:clamp(15px,2.5vw,36px);margin-bottom:1.35rem}.hero-metrics small,.hero-metrics b,.stats b,.config-records b{display:block}.hero-metrics small{color:#c1c6be}.hero-metrics b{font:700 clamp(20px,2.25vw,34px)/1.35 var(--mono)}.hero-metrics em{font:500 .86rem/1.2 system-ui;font-style:normal}
 .hero .actions button{padding:.66em 1.45em}.hero .ghost{background:#151d20bd;border-color:#7e8681}
 .lobby-grid{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}.sheet,.box,.row,.exhibit{border:1px solid var(--line);border-radius:7px;background:var(--panel)}.sheet,.box{padding:clamp(14px,1.8vw,27px)}.sheet-title,.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.sheet h2{font-size:1.22rem}.sheet label{font-size:.875rem;margin-right:.7rem}.sheet select{min-width:55%}.loadout{font-size:.9rem;margin-block:8px 12px}.keyguide,.sector-list{display:flex;flex-wrap:wrap;gap:12px;font-size:.88rem;color:#c6cfcb}.keyguide span{display:flex;align-items:center;gap:3px}.keyguide kbd{border:1px solid #596569;border-bottom-width:2px;border-radius:3px;padding:1px 5px;min-width:20px;text-align:center;color:var(--paper);font:600 .72rem var(--mono)}.profile{width:100%;height:74px;display:block}.sector-list{margin-top:6px;justify-content:space-between}.sector-list b{color:var(--orange);font-family:var(--mono)}.sector-list span:last-child b{color:#a1c1bb}
@@ -137,6 +150,31 @@ body:has(.is-racing){overflow:hidden;background:#080d13}
 .touch-controls .pedals button.down{background:#d48348}
 .touch-controls .pedals button[data-key=w].down{background:#65ba9b}
 .touch-controls .pedals button[data-key=s].down{background:#ef825f}
+.nitro-gauge{margin:5px 0 0 auto;width:116px;color:#bdf4ed}
+.nitro-gauge label{display:flex;justify-content:space-between;font:650 .75rem/1.2 var(--mono)}
+.nitro-gauge meter{display:block;width:100%;height:7px;margin-top:2px;appearance:none;background:#25434a;border:0;border-radius:3px}
+.nitro-gauge meter::-webkit-meter-bar{height:7px;background:#25434a;border:0}
+.nitro-gauge meter::-webkit-meter-optimum-value{background:#62d3c7}
+.nitro-gauge meter::-moz-meter-bar{background:#62d3c7}
+.is-boosting .nitro-gauge{color:#fff;text-shadow:0 0 10px #28daca}
+.is-boosting .nitro-gauge meter{box-shadow:0 0 9px #40d2c9}
+.raceview .pedals button[data-key=n]{background:#183a43;color:#befff4;border-color:#649f9e}
+.raceview .pedals button[data-key=n].down{background:#77e8dd;color:#102724}
+@media(max-width:360px){.touch-controls{--pad-size:clamp(42px,14vw,50px)}}
+.type-picker{min-width:0;padding:0;border:0;margin:15px 0}
+.type-picker legend{padding:0;margin-bottom:7px;font-weight:650}
+.type-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.type-choice{position:relative;display:block;min-width:0;cursor:pointer}
+.sheet .type-choice{margin:0}
+.type-choice input{position:absolute;width:1px;height:1px;opacity:0}
+.type-card{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;background:#1d292d;border:2px solid #425052;border-radius:6px}
+.type-card canvas{display:block;width:100%;aspect-ratio:1.9;background:#a7b5bb}
+.type-card strong,.type-card small{padding:0 8px}
+.type-card strong{margin-top:6px;color:#f4f8f5;font-size:1rem}
+.type-card small{margin:3px 0 8px;color:#c6d4d1;font-size:.75rem}
+.type-choice input:checked+.type-card{border-color:var(--orange);background:#332b24}
+.type-choice input:focus-visible+.type-card{outline:2px solid white;outline-offset:2px}
+.type-picker:disabled .type-choice{cursor:default}
 .touch-controls .pedals kbd{display:none}.touch-controls .steer-pad i{width:17px;height:17px;border-width:3px 3px 0 0}
 .touch-controls .split-clock,.touch-controls .race-dash{bottom:calc(var(--pad-base) + var(--pad-size) + 18px)}
 .touch-controls .race-dash{min-width:98px}.touch-controls .race-actions button{padding:6px 10px}.touch-controls .course-strip{bottom:max(7px,env(safe-area-inset-bottom))}
@@ -176,6 +214,28 @@ button.workshop-slot[aria-pressed=true]{border-color:#d89262;background:#352922}
 .workshop-start{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:13px;margin-top:14px}
 .workshop-stock{margin-top:16px;padding:12px 16px}
 .workshop-stock summary{font-weight:650;cursor:pointer}
+.part-picture{display:inline-grid;width:94px;max-width:100%;align-content:start;justify-items:center;color:#e2e8e6;line-height:1.35;text-align:center;font-size:.81rem}
+.part-picture img{display:block;width:100%;height:auto;aspect-ratio:5/3;object-fit:contain}
+.stock-part{display:flex;align-items:center;gap:12px}
+.artbox .part-picture{width:min(75%,320px);padding-bottom:26px}
+.part-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
+.part-comparison>div{display:grid;justify-items:center;padding:6px 8px 10px;background:#232e32;border:1px solid #354347;border-radius:5px}
+.part-comparison small{justify-self:start}
+.part-comparison .part-picture{width:min(100%,208px);font-size:.9rem}
+.catalog-selector{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.catalog-selector select{min-width:0}
+.part-study{margin:0 0 12px;background:#242e32;border:1px solid #465356;border-radius:7px;overflow:hidden}
+part-inspector{display:grid;place-items:center;width:100%;aspect-ratio:5/3;max-height:325px;cursor:grab;touch-action:pan-y;position:relative;background:radial-gradient(ellipse at 45% 29%,#576366,#394448 60%,#283236);user-select:none}
+part-inspector:active{cursor:grabbing}
+part-inspector:focus-visible{outline:2px solid var(--orange);outline-offset:-3px}
+part-inspector img,part-inspector canvas{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain;pointer-events:none}
+part-inspector [hidden]{display:none}
+.part-study figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px}
+.part-study figcaption small{color:var(--dim)}
+.catalog-variants{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.catalog-variants button{display:grid;justify-items:center;min-width:0;padding:3px 3px 7px;line-height:1.4;background:#2a3438;border:1px solid #4e5a5e}
+.catalog-variants img{width:100%;max-height:94px;object-fit:contain;aspect-ratio:5/3}
+.catalog-variants [aria-pressed=true]{border-color:var(--orange);box-shadow:inset 0 -2px var(--orange);color:#ffd4b8}
 .workshop-stock .row{margin-top:8px}
 .workshop-update{margin:0 0 12px;padding:9px 13px;border-left:3px solid #a9d6bb;background:#22322e;color:#d0ead8}
 @media(max-width:800px){.workshop-grid{grid-template-columns:1fr}.workshop-car .car-studio{max-height:340px;aspect-ratio:auto}.workshop-car .car-studio img{width:100%;max-height:340px;object-fit:contain;background:#a9b6b9}.workshop-car .car-studio{max-width:570px;aspect-ratio:1280/760}}

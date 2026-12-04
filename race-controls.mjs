@@ -1,8 +1,8 @@
 const physicalKeys={
   KeyW:'w',ArrowUp:'w',KeyS:'s',ArrowDown:'s',Space:'s',
-  KeyA:'a',ArrowLeft:'a',KeyD:'d',ArrowRight:'d'
+  KeyA:'a',ArrowLeft:'a',KeyD:'d',ArrowRight:'d',ShiftLeft:'n',ShiftRight:'n'
 };
-const namedKeys={w:'w',arrowup:'w',s:'s',arrowdown:'s',' ':'s',a:'a',arrowleft:'a',d:'d',arrowright:'d'};
+const namedKeys={w:'w',arrowup:'w',s:'s',arrowdown:'s',' ':'s',a:'a',arrowleft:'a',d:'d',arrowright:'d',shift:'n'};
 
 export function bindDriveControls(view, change, isBlocked) {
   const controller=new AbortController(),options={signal:controller.signal};
@@ -11,7 +11,8 @@ export function bindDriveControls(view, change, isBlocked) {
   const sources=new Map(),touchGroups=new Map();
   const touchDevice=window.matchMedia('(any-pointer:coarse)'),narrow=window.matchMedia('(max-width:680px)');
   let inputMode='';
-  let last=[0,0,0];
+  const hasNitro=buttons.some(button=>button.dataset.key==='n');
+  let last=hasNitro?[0,0,0,0]:[0,0,0];
   function layout(){
     view.classList.toggle('touch-controls',narrow.matches||inputMode==='touch'||(!inputMode&&touchDevice.matches));
   }
@@ -20,18 +21,20 @@ export function bindDriveControls(view, change, isBlocked) {
   narrow.addEventListener('change',layout,options);
 
   function publish() {
-    let gas=false,brake=false,steer=0;
+    let gas=false,brake=false,nitro=false,steer=0;
     // Insertion order reflects the last deliberate direction change.
-    for(const key of sources.values()){
+    for(const [source,key] of sources){
       if(key==='w')gas=true;
       if(key==='s')brake=true;
       if(key==='a')steer=-1;
       if(key==='d')steer=1;
+      if(key==='n'){nitro=true;if(touchGroups.has(source))gas=true;}
     }
     const next=[Number(gas&&!brake),Number(brake),steer];
+    if(hasNitro)next.push(Number(nitro));
     if(last.every((v,i)=>v===next[i]))return;
     last=next;
-    const down={w:!!next[0],s:brake,a:steer===-1,d:steer===1};
+    const down={w:!!next[0],s:brake,a:steer===-1,d:steer===1,n:nitro};
     for(const button of buttons){
       const pressed=down[button.dataset.key];
       button.classList.toggle('down',pressed);
@@ -52,7 +55,7 @@ export function bindDriveControls(view, change, isBlocked) {
   function keyboard(event,pressed){
     const code=event.code||event.key.toLowerCase();
     const key=physicalKeys[code]||namedKeys[event.key.toLowerCase()];
-    if(!key)return;
+    if(!key||(key==='n'&&!hasNitro))return;
     if(pressed){
       if(isBlocked()||event.altKey||event.metaKey||event.ctrlKey)return;
       if(code==='Space'&&event.target.closest?.('.race-actions'))return;

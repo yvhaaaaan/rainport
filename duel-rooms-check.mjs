@@ -5,21 +5,26 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import {createDuelRooms, legacyDuelHash, loadDuelVerifier} from './duel-rooms.mjs';
+import {archivedIndividualHashes,createDuelRooms, legacyDuelHash, previousIndividualHash, loadDuelVerifier} from './duel-rooms.mjs';
+import {matchesPlayerInputs} from './duel-review.mjs';
 import {createDuelWorld, duelFrame, startingLanes, verifyDuel} from './duel-verifier.mjs';
 
 const official = await loadDuelVerifier(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rainport-duel-check-'));
-let wall = 1700000000000, failsOnce = true, individual = false;
+let wall = 1700000000000, failsOnce = true, individual = false, fixtureVersion = 4;
 const starts = [];
-async function start({id, seed, players}) {
+async function start({id, seed, players, physicsVersion:version, courseId}) {
   starts.push(id);
   if (failsOnce) { failsOnce = false; throw Error('模拟提交后回执丢失'); }
-  return {id, seed, physicsVersion: 4, verifierHash: official.hash, stepMs: 10,
+  return {id, seed, physicsVersion:version,
+    verifierHash:individual ? archivedIndividualHashes[version] ?? official.hash : official.hash, stepMs: 10,
+    ...(version>=7?{courseId}:{}),
     ...(individual ? {finishPolicy:'individual-v1'} : {}),
     initial: {step: 0, lanes: startingLanes(players.length)},
-    players: players.map(({id, carId}) => ({id, config: [carId, 0, 0, 0], spec: [1,3,5]}))};
+    players: players.map(({id, carId, carType}) => ({id, ...(version >= 5 ? {carType:carType??'gt'} : {}),
+      config: [carId, 0, 0, 0], spec: [1,3,5]}))};
 }
-const openService = () => createDuelRooms({dir, verifierHash: official.hash, start, now: () => wall});
+const openService = () => createDuelRooms({dir, verifierHash: official.hash, legacyPrograms:official.legacyPrograms,
+  start, now: () => wall,physicsVersion:fixtureVersion});
 
 // Run the content-addressed ES module in each requested browser, including hash
 // verification and module import from a blob as the real client does.
@@ -29,13 +34,14 @@ async function browserCheck(executable, fixtures) {
   const page = '<script type="module">' + [
     'try {',
     'const fixtures = await (await fetch("/fixture")).json();',
-    'const bytes = await (await fetch("/verifier")).arrayBuffer();',
-    'const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));',
-    'const hash = Array.from(sum,x=>x.toString(16).padStart(2,"0")).join("");',
-    'if (fixtures.some(f=>f.manifest.verifierHash!==hash)) throw Error("验证程序哈希不同");',
-    'const url = URL.createObjectURL(new Blob([bytes], {type:"text/javascript"}));',
-    'const {verifyDuel} = await import(url);',
-    'const result = fixtures.map(f=>verifyDuel(f.manifest, f.logs, f.withdrawals));',
+    'const programs=new Map(),result=[];',
+    'for(const f of fixtures){const digest=f.manifest.verifierHash;',
+    'if(!programs.has(digest)){const bytes=await (await fetch("/verifier/"+digest)).arrayBuffer();',
+    'const sum=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));',
+    'if(Array.from(sum,x=>x.toString(16).padStart(2,"0")).join("")!==digest)throw Error("验证程序哈希不同");',
+    'const url=URL.createObjectURL(new Blob([bytes],{type:"text/javascript"}));',
+    'programs.set(digest,await import(url));URL.revokeObjectURL(url);}',
+    'result.push(programs.get(digest).verifyDuel(f.manifest,f.logs,f.withdrawals));}',
     'await fetch("/done",{method:"POST",body:JSON.stringify({result})});',
     '} catch(error) { await fetch("/done",{method:"POST",body:JSON.stringify({error:String(error)})}); }'
   ].join('\n') + '</script>';
@@ -46,7 +52,10 @@ async function browserCheck(executable, fixtures) {
       const data = JSON.parse(body);
       if (data.error) reject(Error(data.error)); else resolve(data.result);
       res.end();
-    } else if (req.url === '/verifier') res.end(official.source);
+    } else if (req.url.startsWith('/verifier/')) {
+      const digest=req.url.slice(10);
+      res.end(digest===official.hash ? official.source : official.archivedSources.get(digest));
+    }
     else if (req.url === '/fixture') res.end(JSON.stringify(fixtures.map(({manifest,logs,withdrawals}) => ({manifest,logs,withdrawals}))));
     else { res.setHeader('content-type', 'text/html;charset=utf-8'); res.end(page); }
   });
@@ -145,10 +154,18 @@ try {
   assert.throws(() => rooms.create('invalid', 0, 5), /2 至 4/);
   await assert.rejects(rooms.match('invalid', 0, '3'), /2 至 4/);
   individual = true;
+  fixtureVersion = 7;
+  rooms=openService();
+  assert.throws(()=>rooms.create('bad-course',0,2,'gt','unknown'),/赛道/);
+  const qa=await rooms.match('quarry-queue',0,2,'gt','quarry');
+  const qb=await rooms.match('alpine-queue',0,2,'gt','alpine');
+  assert.notEqual(qa.code,qb.code);
+  assert.equal((await rooms.match('alpine-guest',0,2,'gt','alpine')).code,qb.code);
+  await assert.rejects(rooms.match('quarry-queue',0,2,'gt','alpine'),/退出当前房间/);
 
   // Start both queues together. A partially filled 3-seat room may never absorb a 4-seat request.
-  const triples = await rooms.match('three-0',0,3);
-  const quads = await rooms.match('four-0',0,4);
+  const triples = await rooms.match('three-0',0,3,'classic','quarry');
+  const quads = await rooms.match('four-0',0,4,'classic');
   assert.notEqual(triples.code, quads.code);
   await assert.rejects(rooms.match('three-0',0,4), /退出当前房间/);
   const partial = await rooms.match('four-1',0,4);
@@ -158,12 +175,14 @@ try {
   assert.deepEqual(rooms.current('four-0').members, ['four-0']);
   for (const [capacity, name] of [[3,'three'],[4,'four']]) {
     const host = name+'-0';
-    const room = (await rooms.match(host,0,capacity));
+    const courseId=capacity===3?'quarry':'rainport';
+    const room = (await rooms.match(host,0,capacity,'classic',courseId));
     const ids = Array.from({length:capacity}, (_,i)=>name+'-'+i);
     const priorStarts = starts.length;
     assert.equal(room.capacity, capacity);
-    for (const guest of ids.slice(1,-1)) {
-      const joined = await rooms.match(guest,0,capacity);
+    const carTypes=['classic','gt','rally','prototype'].slice(0,capacity-1).concat('prototype');
+    for (const [i,guest] of ids.slice(1,-1).entries()) {
+      const joined = await rooms.match(guest,0,capacity,carTypes[i+1],courseId);
       assert.equal(joined.code, room.code);
       assert.equal(joined.phase, 'waiting');
       assert.equal(joined.manifest, undefined);
@@ -171,15 +190,16 @@ try {
     assert.equal(starts.length, priorStarts);
     rooms = openService();
     const last = ids.at(-1);
-    const racing = await rooms.join(last,room.code,0);
+    const racing = await rooms.join(last,room.code,0,'prototype');
     assert.deepEqual(racing.members,ids);
     assert.equal(racing.phase,'racing');
     assert.equal(racing.bots.length,8-capacity);
+    assert.deepEqual(racing.drivers.map(d=>d.carType),carTypes);
     assert.equal(starts.length,priorStarts+1);
     await assert.rejects(rooms.join('extra',room.code,0), /房间已满/);
     for (const [i,id] of ids.entries()) {
       wall = racing.startMs + 10*i;
-      rooms.drive(id,room.code,[[1,1,0,0]]);
+      rooms.drive(id,room.code,[[1,1,0,0,Number(i%2===1)]]);
     }
     rooms = openService();
     let final;
@@ -190,8 +210,8 @@ try {
     }
     assert.equal(final.phase,'review');
     const inputs=rooms.records(host,room.code);
-    assert.deepEqual(inputs, ids.map((_,i)=>[[1,i,1,0,0]]));
-    const results=final.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs}));
+    assert.deepEqual(inputs, ids.map((_,i)=>[[1,i,1,0,0,Number(i%2===1)]]));
+    const results=final.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs,courseId}));
     assert.deepEqual(verifyDuel(final.manifest,inputs,final.withdrawals),results);
     assert.deepEqual([...final.drivers,...final.bots].map(x=>x.rank).sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
     assert.throws(()=>verifyDuel(final.manifest,inputs.slice(1)), /记录不齐全/);
@@ -207,6 +227,8 @@ try {
   }
   // The member who owns the code retires. Their departure must not block
   // a finisher, a reconnecting driver, or publication of the official inputs.
+  fixtureVersion = 4;
+  rooms=openService();
   const ids=['retired','offline','reconnected','finisher'];
   const mixed=rooms.create(ids[0],0,4);
   let opening;
@@ -265,6 +287,114 @@ try {
   const noFinishResults=verifyDuel(earlyStart.manifest,noFinish.logs,noFinish.withdrawals);
   assert.deepEqual(noFinishResults,['quit-one','quit-two'].map(id=>({id,rank:null,totalMs:null,dnfStep:0})));
   fixtures.push({manifest:earlyStart.manifest,...noFinish,expected:noFinishResults});
+  fixtureVersion = 7;
+  rooms=openService();
+  assert.throws(()=>rooms.create('wrong-type',0,2,'invalid'),/车型/);
+  const boost = rooms.create('boost-host',0,2,'rally','alpine');
+  assert.deepEqual(boost.carTypes,['rally']);
+  const grid = await rooms.join('boost-guest',boost.code,0,'gt');
+  assert.deepEqual(grid.manifest.players.map(p=>p.carType),['rally','gt']);
+  assert.deepEqual(grid.drivers.map(d=>d.nitroMs),[5000,5000]);
+  wall=grid.startMs;
+  const host='boost-host', guest='boost-guest';
+  const sent=[[1,0,0,0,1],[2,1,0,0,0],[3,0,1,0,1],[4,1,0,0,1]];
+  assert.throws(()=>rooms.drive(host,boost.code,[[1,1,0,0]]), /输入无效/);
+  rooms.drive(host,boost.code,[sent[0]]);
+  assert.equal(rooms.drive(host,boost.code,[sent[0]]).received,1);
+  assert.throws(()=>rooms.drive(host,boost.code,[[1,1,0,0,0]]), /冲突/);
+  rooms.drive(guest,boost.code,[[1,1,0,0,0]]);
+  wall+=450;
+  assert.deepEqual((await rooms.poll(guest,boost.code)).drivers.map(d=>[d.carType,d.nitroMs,d.nitroActive]),
+    [['rally',4550,true],['gt',5000,false]]);
+  assert.ok(rooms.current(host).drivers[0].d>0,'只按氮气也能起步');
+  rooms.drive(host,boost.code,[sent[1]]);
+  wall+=500;
+  assert.equal((await rooms.poll(guest,boost.code)).drivers[0].nitroMs,4550);
+  rooms.drive(host,boost.code,[sent[2]]);
+  wall+=3000; await rooms.poll(guest,boost.code);
+  wall+=3010;
+  const disconnected=await rooms.poll(guest,boost.code);
+  assert.equal(disconnected.drivers[0].nitroMs,4550);
+  rooms=openService();
+  assert.deepEqual(await rooms.poll(guest,boost.code),disconnected);
+  assert.equal(rooms.drive(host,boost.code,[sent[2],sent[3]]).received,4);
+  let completed;
+  for(let n=0;n<80;n++){
+    wall+=3000;
+    completed=await rooms.poll(host,boost.code);
+    await rooms.poll(guest,boost.code);
+    if(completed.phase==='review') break;
+  }
+  assert.equal(completed.phase,'review');
+  const trace=rooms.evidence(boost.code);
+  const scores=completed.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs,courseId:'alpine'}));
+  assert.deepEqual(verifyDuel(completed.manifest,trace.logs,trace.withdrawals),scores);
+  assert.deepEqual(trace.logs[0][completed.automatic[0]-1].slice(2),[0,0,0,0]);
+  assert(matchesPlayerInputs(completed.log,completed.automatic,completed.received,sent,5));
+  assert(!matchesPlayerInputs(completed.log,completed.automatic,completed.received,[[1,1,0,0,0]],5));
+  const withoutNitro=trace.logs.map(log=>log.map(event=>[...event.slice(0,5),0]));
+  assert.notEqual(verifyDuel(completed.manifest,withoutNitro,trace.withdrawals)[0].totalMs,scores[0].totalMs);
+  fixtures.push({manifest:completed.manifest,logs:trace.logs,withdrawals:trace.withdrawals,expected:scores});
+
+  // A v1.0.0 race in progress loads its shipped program and three-button controls.
+  const oldCode='GTV423', oldPlayers=grid.manifest.players.map((p,i)=>({id:'v4-'+i,config:p.config,spec:p.spec}));
+  const oldManifest={...grid.manifest,id:'0x'+'7'.repeat(64),physicsVersion:4,verifierHash:previousIndividualHash,
+    players:oldPlayers};
+  delete oldManifest.courseId;
+  fs.writeFileSync(path.join(dir,'duel-rooms',oldCode+'.json'),JSON.stringify({code:oldCode,capacity:2,
+    quick:false,phase:'racing',id:oldManifest.id,seed:oldManifest.seed,players:oldPlayers.map(p=>({id:p.id,carId:0})),
+    seen:[wall,wall],logs:[[[1,0,1,0,0]],[[1,0,1,0,0]]],left:[],manifest:oldManifest,startMs:wall-500}));
+  rooms=openService();
+  let resumed=await rooms.poll('v4-0',oldCode);
+  assert.equal(resumed.phase,'racing');
+  assert.equal(resumed.drivers[0].nitroMs,undefined);
+  assert.throws(()=>rooms.drive('v4-0',oldCode,[[2,1,0,0,1]]),/输入无效/);
+  rooms.drive('v4-0',oldCode,[[2,1,0,0]]);
+  for(let n=0;n<80&&resumed.phase==='racing';n++){
+    wall+=3000;
+    resumed=await rooms.poll('v4-0',oldCode);
+    await rooms.poll('v4-1',oldCode);
+  }
+  assert.equal(resumed.phase,'review');
+  const previousRules=official.legacyPrograms.get(previousIndividualHash);
+  assert.deepEqual(previousRules.verifyDuel(oldManifest,rooms.evidence(oldCode).logs,[null,null]),
+    resumed.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs})));
+  fixtures.push({manifest:oldManifest,...rooms.evidence(oldCode),expected:resumed.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs}))});
+  const waitingCode='QGTV42';
+  fs.writeFileSync(path.join(dir,'duel-rooms',waitingCode+'.json'),JSON.stringify({code:waitingCode,
+    quick:true,capacity:2,phase:'waiting',id:'0x'+'8'.repeat(64),seed:28,players:[{id:'old-host',carId:0}],
+    seen:[wall],logs:[[],[]],left:[]}));
+  rooms=openService();
+  assert.equal(rooms.current('old-host').physicsVersion,4);
+  await assert.rejects(rooms.join('modern-guest',waitingCode,0,'rally'),/仅支持 GT/);
+  const oldGrid=await rooms.join('old-guest',waitingCode,0);
+  assert.equal(oldGrid.manifest.physicsVersion,4);
+  assert.equal(oldGrid.manifest.verifierHash,previousIndividualHash);
+  assert.equal(rooms.drive('old-guest',waitingCode,[[1,1,0,0]]).received,1);
+  const v5code='FVGTH2',v5ids=['v5-own','v5-friend'];
+  fs.writeFileSync(path.join(dir,'duel-rooms',v5code+'.json'),JSON.stringify({code:v5code,
+    quick:true,capacity:2,phase:'waiting',physicsVersion:5,id:'0x'+'f'.repeat(64),seed:17,
+    players:[{id:v5ids[0],carId:0,carType:'rally'}],seen:[wall],logs:[[],[]],left:[]}));
+  rooms=openService();
+  await assert.rejects(rooms.join('v6-guest',v5code,0,'classic'),/仅支持 GT 和拉力/);
+  const newQueue=await rooms.match('v6-guest',0,2,'prototype');
+  assert.equal(newQueue.physicsVersion,7);assert.notEqual(newQueue.code,v5code);
+  const v5start=await rooms.join(v5ids[1],v5code,0,'gt');
+  assert.equal(v5start.manifest.verifierHash,archivedIndividualHashes[5]);
+  wall=v5start.startMs;for(const id of v5ids)rooms.drive(id,v5code,[[1,1,0,0,1]]);
+  rooms=openService();
+  let v5frame;
+  for(let n=0;n<82;n++) {
+    wall+=3000;
+    v5frame=await rooms.poll(v5ids[0],v5code);
+    await rooms.poll(v5ids[1],v5code);
+    if(v5frame.phase==='review')break;
+  }
+  assert.equal(v5frame.phase,'review');
+  assert.deepEqual(v5frame.drivers.map(d=>d.carType),['rally','gt']);
+  const v5evidence=rooms.evidence(v5code),v5result=v5frame.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs}));
+  assert.deepEqual(official.legacyPrograms.get(archivedIndividualHashes[5]).verifyDuel(v5start.manifest,v5evidence.logs,[null,null]),v5result);
+  fixtures.push({manifest:v5start.manifest,...v5evidence,expected:v5result});
   // A finished pre-capacity room remains available after an upgrade with its original verifier hash.
   const oldSave=path.join(dir,'duel-rooms',invite.code+'.json');
   const saved=JSON.parse(fs.readFileSync(oldSave,'utf8'));
@@ -308,7 +438,7 @@ try {
     assert.deepEqual(priorRules.verifyDuel(manifest,rooms.records(seats[0].id,legacyCode)),
       recovered.drivers.map(({id,rank,totalMs})=>({id,rank,totalMs})));
     fs.appendFileSync(archive,'\n');
-    assert.equal((await loadDuelVerifier(dir)).legacyPrograms.size,0);
+    assert.equal((await loadDuelVerifier(dir)).legacyPrograms.has(legacyDuelHash),false);
     console.log('旧双人房按原始签名版本恢复发车进度并完赛，损坏的归档不可载入。');
   }
   for (const executable of process.argv.slice(2)) {

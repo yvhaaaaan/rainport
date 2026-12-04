@@ -8,12 +8,15 @@ import players from './chaincode/players.js';
 import {createPlayerKey, signPlayerAction} from '../player-keys.mjs';
 import {loadDuelVerifier} from '../duel-rooms.mjs';
 import {advanceDuel, createDuelWorld, MAX_STEPS, verifyDuel, startingLanes} from '../duel-verifier.mjs';
-import {botPilot} from '../physics.mjs';
+import {botPilot,CURRENT_PHYSICS_VERSION} from '../physics.mjs';
+import {COURSES,courseById,validCourseId} from '../courses.mjs';
 
 assert(process.argv.includes('--fresh-local-network'),
   '验收会登记玩家并改变账本。请在新建开发网络上使用 --fresh-local-network 运行。');
 const count = Number((process.argv.find(arg => arg.startsWith('--players=')) || '--players=2').slice(10));
 assert([2, 3, 4].includes(count), '请传入 --players=2、3 或 4');
+const courseId=(process.argv.find(arg=>arg.startsWith('--course=')) ?? '--course=quarry').slice(9);
+assert(validCourseId(courseId),'请指定有效的 --course=rainport、quarry 或 alpine');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(fs.readFileSync(process.env.FABRIC_CONFIG || path.join(root, '.fabric-local', 'gateway.json')));
 assert(/^(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.test(config.endpoint), '验收只允许连接本机网关');
@@ -32,13 +35,14 @@ const hash = value => createHash('sha256').update(JSON.stringify(value, (_, item
     ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]])) : item)).digest('hex');
 const id = () => '0x' + randomBytes(32).toString('hex');
 
-function drive(manifest) {
+function drive(manifest, withdrawals=manifest.players.map(()=>null)) {
   const world = createDuelWorld(manifest), logs = manifest.players.map(() => []);
-  const withdrawals = manifest.players.map(() => null);
-  while (world.step < MAX_STEPS && !world.cars.every(car => car.done)) {
+  advanceDuel(world,logs,0,withdrawals);
+  while (world.step < MAX_STEPS && !world.cars.every(car => car.done||car.dnfStep!==null)) {
     for (const [i, car] of world.cars.entries()) {
-      if (car.done) continue;
-      const keys = botPilot(car, manifest.initial.lanes[i] / 2);
+      if (car.done||car.dnfStep!==null) continue;
+      const [gas, brake, steer] = botPilot(car, manifest.initial.lanes[i] / 2);
+      const keys = [gas, brake, steer, Number(world.step >= 100 && world.step < 400)];
       if (keys.some((key, j) => key !== car.keys[j])) {
         logs[i].push([logs[i].length + 1, world.step, ...keys]);
       }
@@ -46,6 +50,31 @@ function drive(manifest) {
     advanceDuel(world, logs, Math.min(world.step + 10, MAX_STEPS), withdrawals);
   }
   return logs;
+}
+// Select an ID exercising the mint branch of the deterministic development RNG.
+// Classifications and the reward's edition/model are still independently determined on chain.
+function ensureAwardCase(manifest,results) {
+  while(!results.some(({id:driver,rank})=>{
+    if(!rank)return false;
+    const word=createHash('sha256').update('RAINPORT_FABRIC_MOCK_V1\0'+manifest.id+'\0'+driver).digest('hex');
+    const roll=Number(BigInt('0x'+word)%10000n);
+    return roll>=(rank===1?0:rank<=3?1000:rank<=5?3000:5500);
+  }))manifest.id=id();
+}
+async function checkPrizes(ledger, race) {
+  const {courseId,id}=race.manifest, pool=courseById(courseId).pools;
+  assert(race.prizes.some(Boolean));
+  for(const [i,r] of race.results.entries()){
+    assert.equal(r.courseId,courseId);
+    if(race.confirmations[i]) {
+      assert.equal(race.confirmations[i].courseId,courseId);
+      assert.equal(race.confirmations[i].envelope.args[2][i].courseId,courseId);
+    }
+    if(!race.prizes[i])continue;
+    const asset=await ledger.asset(race.prizes[i]);
+    assert.deepEqual([asset.origin,asset.originCourseId,asset.first],[id,courseId,r.id]);
+    assert(pool[asset.edition].includes(asset.model));
+  }
 }
 
 let ledger;
@@ -55,7 +84,8 @@ try {
   assert.equal(initial.assets.length, 21, '请使用新建的开发网络');
   assert.equal(initial.orders.length, 6);
   assert.deepEqual(initial.history.map(tx => tx.fn), ['Initialize']);
-  const {domain} = await ledger.playerDomain();
+  const {domain,courseIds} = await ledger.playerDomain();
+  assert.deepEqual(courseIds,Object.keys(COURSES));
   async function confirmed(operation) {
     const submitted = await operation;
     const committed = await ledger.receipt(submitted.hash, {fresh: true});
@@ -77,35 +107,32 @@ try {
     const car = await ledger.asset(profile.starterCar);
     assert.equal(profile.balance, 1000);
     assert.equal(car.owner, key.id);
-    roster.push({id: key.id, config: [car.id, ...car.parts], spec: [1, 3, 5]});
+    roster.push({id: key.id, carType:['classic','prototype','gt','rally'][i], config: [car.id, ...car.parts], spec: [1, 3, 5]});
   }
   check(count + ' 名独立车手各自持有赛车及启动资金', {players: roster});
 
   const verifier = await loadDuelVerifier();
-  const manifest = {id: id(), seed: 29, players: roster, stepMs: 10, physicsVersion: 4,
+  const manifest = {id: id(), seed: 29, players: roster, stepMs: 10, physicsVersion: CURRENT_PHYSICS_VERSION,courseId,
     finishPolicy: 'individual-v1', verifierHash: verifier.hash, initial: {step: 0, lanes: startingLanes(count)}};
   const noWithdrawals = roster.map(() => null);
   // Select a reproducible award case for the trade assertions. Both identities
   // still drive and verify the entire race using the published verifier below.
   const logs = drive(manifest);
+  assert(logs.every(log => log.every(event => event.length === 6) && log.some(event => event[5] === 1)));
   const expected = verifyDuel(manifest, logs, noWithdrawals);
-  const hasPrize = () => roster.some((p, i) => {
-    const bytes = createHash('sha256').update('RAINPORT_FABRIC_MOCK_V1\0' + manifest.id + '\0' + p.id).digest('hex');
-    const roll = Number(BigInt('0x' + bytes) % 10000n);
-    const rank = expected[i].rank;
-    return roll >= (rank === 1 ? 0 : rank <= 3 ? 1000 : rank <= 5 ? 3000 : 5500);
-  });
-  while (!hasPrize()) manifest.id = id();
+  assert(expected.every(r=>r.rank>0));
+  ensureAwardCase(manifest,expected);
 
   await confirmed(ledger.openDuel(manifest));
   const locked = await ledger.duel(manifest.id);
+  assert.deepEqual(locked.manifest.players.map(p=>p.carType), roster.map(p=>p.carType));
   assert.equal(locked.manifestHash, hash(manifest));
   assert.equal((await ledger.asset(roster[0].config[0])).busy, locked.deadline);
   const rejectsWith = reason => error => (error.reason || error.message).includes(reason);
   await assert.rejects(action(0, 'fit', [roster[0].config[0], 1, 0]), rejectsWith('CarRacing'));
   await assert.rejects(ledger.op('裁判', 'confirm', [manifest.id, ledger.wallets.A, 1, 1, manifest.id, manifest.id]),
     rejectsWith('SignedDuelRequired'));
-  check('发车清单、车辆配置和验证程序哈希已锁定，单裁判确认已禁用', {manifestHash: locked.manifestHash});
+  check('发车清单、车型、部件与验证程序哈希已锁定，单裁判确认已禁用', {manifestHash: locked.manifestHash});
 
   const inputHashes = logs.map(hash);
   await assert.rejects(ledger.publishDuelRecords(manifest.id, logs), rejectsWith('DuelInputsNotAnchored'));
@@ -130,6 +157,7 @@ try {
     assert.equal(interim.confirmations.filter(Boolean).length, i + 1);
   }
   const settled = await ledger.duel(manifest.id);
+  await checkPrizes(ledger,settled);
   assert.equal(settled.status, 'settled');
   settled.confirmations.forEach(approval => players.verifyEnvelope(approval.envelope));
   const totalAssets = (await ledger.marketState()).assets.length;
@@ -162,10 +190,13 @@ try {
     }
   }
 
-  const survivor = {...manifest, id: id()};
-  await confirmed(ledger.openDuel(survivor));
-  const alone = logs.map((log,i) => i === 0 ? log : []);
+  const survivor = {...manifest, id: id(),courseId:courseId==='alpine'?'quarry':'alpine'};
   const withdrawals = roster.map((p,i) => i === 0 ? null : {id:p.id, step:0});
+  const alone=drive(survivor,withdrawals);
+  const soloResults=verifyDuel(survivor,alone,withdrawals);
+  assert(soloResults[0].rank>0);
+  ensureAwardCase(survivor,soloResults);
+  await confirmed(ledger.openDuel(survivor));
   for (let i = 1; i < count; i++) await action(i, 'duelWithdraw', [survivor.id]);
   const ownHashes = alone.map(hash);
   await confirmed(ledger.anchorDuelInputs(survivor.id, ownHashes, withdrawals));
@@ -177,6 +208,7 @@ try {
   await action(0, 'duelCommit', [survivor.id, ownHashes[0]]);
   await action(0, 'duelConfirm', [survivor.id, ownHashes, remaining.results, remaining.resultHash]);
   const individual = await ledger.duel(survivor.id);
+  await checkPrizes(ledger,individual);
   assert.equal(individual.status, 'settled');
   assert.equal(individual.confirmations.filter(Boolean).length, 1);
   for (const p of roster) assert.equal((await ledger.asset(p.config[0])).busy, 0);

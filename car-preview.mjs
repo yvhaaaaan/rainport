@@ -1,12 +1,10 @@
 import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createRaceCar} from './car-model.mjs';
+import {carFixtures} from './car-appearance.mjs';
 
 const selector = 'canvas.car-preview[data-car-preview]';
-const anchors = [
-  {point: [0, .83, 1.30], offset: [9, -16]},
-  {point: [.898, .35, -1.36], offset: [0, -13]},
-  {point: [0, .94, 1.94], offset: [-8, -11]},
-];
+const pinOffsets = [[9,-16],[0,-13],[-8,-11]];
 const targets = new Map();
 const pending = new Set();
 const rearImages = new Map();
@@ -23,11 +21,9 @@ let intersected;
 function makeStudio(appearance) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera();
-  camera.position.set(6.6, 4.4, 7.1);
-  camera.lookAt(0, .60, 0);
-  const fill = new THREE.HemisphereLight(0xfff5e8, 0x626d76, 2.1);
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.5);
-  const rim = new THREE.DirectionalLight(0xd1eaff, 2.3);
+  const fill = new THREE.HemisphereLight(0xeaf1fa, 0x494b50, 1.0);
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
+  const rim = new THREE.DirectionalLight(0xc9e2ff, 1.5);
   key.position.set(3, 8, 2);
   rim.position.set(-5, 4, -3);
   scene.add(fill, key, rim);
@@ -42,12 +38,25 @@ function makeStudio(appearance) {
     if (context) {
       renderer = new THREE.WebGLRenderer({canvas: surface, context, ...options});
       renderer.setClearColor(0, 0);
+      renderer.toneMapping=THREE.ACESFilmicToneMapping;
+      let reflections;
+      function lightStudio(){
+        // The long softboxes reveal curvature across the fenders and glazing.
+        const environment=new RoomEnvironment(),filter=new THREE.PMREMGenerator(renderer);
+        reflections?.dispose();
+        try{
+          reflections=filter.fromScene(environment,.015);
+          scene.environment=reflections.texture;
+        }finally{filter.dispose();environment.dispose();}
+      }
+      lightStudio();
       surface.addEventListener('webglcontextlost', event => {
         event.preventDefault();
         lost = true;
         for (const canvas of targets.keys()) queuePreview(canvas);
       });
       surface.addEventListener('webglcontextrestored', () => {
+        lightStudio();
         lost = false;
         for (const canvas of targets.keys()) queuePreview(canvas);
       });
@@ -63,14 +72,17 @@ function pointOnCanvas(camera, point, width, height) {
   return [(p.x + 1) * width / 2, (1 - p.y) * height / 2];
 }
 
-function placePins(canvas, camera, width, height) {
+function placePins(canvas, camera, width, height, appearance) {
   const holder = canvas.closest('.car-studio');
   const labels = [];
   for (const pin of holder?.querySelectorAll('[data-part-anchor]') || []) {
-    const anchor = anchors[Number(pin.dataset.partAnchor)];
-    if (!anchor) continue;
-    const [x, y] = pointOnCanvas(camera, anchor.point, width, height);
-    const [horizontal, vertical] = anchor.offset;
+    const index=Number(pin.dataset.partAnchor);
+    if (!pinOffsets[index]) continue;
+    const fixture=carFixtures[appearance.carType]||carFixtures.gt;
+    const point=[[0,fixture.engine[1]+.52,-fixture.engine[2]],[fixture.track,fixture.axle,-fixture.front],
+      [0,fixture.wing[1]+.26*fixture.wingScale[1],-fixture.wing[2]]][index];
+    const [x, y] = pointOnCanvas(camera, point, width, height);
+    const [horizontal, vertical] = pinOffsets[index];
     const half = pin.offsetWidth / 2, labelHeight = pin.offsetHeight;
     const margin = Math.min(width / 3, half + 5);
     const labelX = THREE.MathUtils.clamp(x + horizontal * width / 100, margin, width - margin);
@@ -93,18 +105,19 @@ function placePins(canvas, camera, width, height) {
   }
 }
 
-function drawStudioFloor(ctx, width, height, camera) {
+function drawStudioFloor(ctx, width, height, camera, appearance) {
   const floor = ctx.createLinearGradient(0, 0, 0, height);
-  floor.addColorStop(0, '#aebfc6');
-  floor.addColorStop(.61, '#dce2e2');
-  floor.addColorStop(1, '#b8c6c8');
+  floor.addColorStop(0, '#46555d');
+  floor.addColorStop(.51, '#99a6aa');
+  floor.addColorStop(.78, '#afbabd');
+  floor.addColorStop(1, '#96a3a7');
   ctx.fillStyle = floor;
   ctx.fillRect(0, 0, width, height);
   // A contact shadow grounds the model without adding racing effects or a second camera.
   const [x, y] = pointOnCanvas(camera, [0, .02, 0], width, height);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(-.40);
+  ctx.rotate(camera.position.z>0?-.32:.32);
   ctx.scale(width * .39, height * .18);
   const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
   shadow.addColorStop(0, '#111e2c64');
@@ -113,14 +126,24 @@ function drawStudioFloor(ctx, width, height, camera) {
   ctx.fillStyle = shadow;
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
+  const f=carFixtures[appearance.carType]||carFixtures.gt;
+  for(const side of [-1,1])for(const z of [f.front,f.rear]){
+    const [u,v]=pointOnCanvas(camera,[side*f.track,.015,-z],width,height);
+    ctx.save();ctx.translate(u,v);ctx.scale(width*.049,height*.020);
+    const contact=ctx.createRadialGradient(0,0,0,0,0,1);
+    contact.addColorStop(0,'#111a22bd');contact.addColorStop(1,'#111a2200');
+    ctx.fillStyle=contact;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
 }
 
-function drawModel2d(ctx, model, camera, appearance, width, height) {
+export function drawModel2d(ctx, model, camera, appearance, width, height) {
   const faces = [];
   const transform = new THREE.Matrix4();
   const projectedView = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   const point = new THREE.Vector3();
   const light = new THREE.Vector3(.42, .84, .34).normalize();
+  const incident=camera.getWorldDirection(new THREE.Vector3()), reflected=new THREE.Vector3();
+  const softbox=new THREE.Vector3(-.62,.68,.39).normalize();
   const orientation = new THREE.Matrix3();
   const finish = new THREE.Color(appearance.color);
   const tone = value => srgb[Math.floor(255 * THREE.MathUtils.clamp(value, 0, 1))];
@@ -149,50 +172,73 @@ function drawModel2d(ctx, model, camera, appearance, width, height) {
       if (Math.abs(angle) < .15) continue;
       const material = surface.getZ(a);
       const paint = material < .16;
-      const brightness = .52 + .48 * Math.abs(point.fromBufferAttribute(normal, a).applyMatrix3(orientation).dot(light));
+      point.fromBufferAttribute(normal,a).applyMatrix3(orientation).normalize();
+      const glass=geometry.name==='Tinted glazing';
+      if(glass&&point.dot(incident)>.03)continue;
+      reflected.copy(incident).reflect(point);
+      const brightness=.32+.20*(point.y+1)+.59*Math.max(0,point.dot(light));
+      const gloss=1-surface.getX(a);
+      const band=Math.exp(-((reflected.y-.33)**2)/.013)*(.70+.30*reflected.x);
+      const highlight=(.20*band+.46*Math.max(0,reflected.dot(softbox))**12)*gloss**3;
       const base = paint ? finish : {r: color.getX(a), g: color.getY(a), b: color.getZ(a)};
       const rgb = material > .84 ? 'rgb(250,46,49)' : material > .50 ? 'rgb(213,234,243)' :
-        'rgb(' + tone(base.r * brightness) + ',' + tone(base.g * brightness) + ',' + tone(base.b * brightness) + ')';
-      faces.push({coordinates, x, y, z, depth: coordinates[x + 2] + coordinates[y + 2] + coordinates[z + 2], rgb});
+        'rgb(' + tone(base.r*brightness+highlight*.88) + ',' + tone(base.g*brightness+highlight*.95) + ',' + tone(base.b*brightness+highlight) + ')';
+      const opacity=glass?.46+.36*(1-Math.abs(incident.dot(point)))**2:1;
+      faces.push({coordinates, x, y, z, depth: coordinates[x + 2] + coordinates[y + 2] + coordinates[z + 2], rgb,opacity});
     }
   });
   faces.sort((a, b) => b.depth - a.depth);
   ctx.lineWidth = .5;
-  for (const {coordinates, x, y, z, rgb} of faces) {
+  for (const {coordinates, x, y, z, rgb,opacity} of faces) {
     ctx.beginPath();
     ctx.moveTo(coordinates[x], coordinates[x + 1]);
     ctx.lineTo(coordinates[y], coordinates[y + 1]);
     ctx.lineTo(coordinates[z], coordinates[z + 1]);
     ctx.closePath();
     ctx.fillStyle = ctx.strokeStyle = rgb;
+    ctx.globalAlpha=opacity;
     ctx.fill();
-    ctx.stroke();
+    if(opacity===1)ctx.stroke();
   }
-  const [plateX, plateY] = pointOnCanvas(camera, [0, .435, 2.35], width, height);
-  ctx.fillStyle = '#dddcd0';
-  ctx.font = '700 ' + Math.max(8, width * .012) + 'px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(appearance.plate, plateX, plateY);
+  ctx.globalAlpha=1;
+  // Both liveries use their actual plate and sticker textures in the compatible view.
+  model.traverseVisible(mesh=>{
+    if(mesh.name!=='GT27 rear number'&&mesh.name!=='Rally door number')return;
+    orientation.getNormalMatrix(mesh.matrixWorld);
+    point.fromBufferAttribute(mesh.geometry.attributes.normal,0).applyMatrix3(orientation).normalize();
+    if(point.dot(incident)>-.25)return;
+    const image=mesh.material.map.image;
+    const [[x,y],[rightX,rightY],[downX,downY]]=[0,1,2].map(i=>{
+      point.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld).project(camera);
+      return [(1+point.x)*width/2,(1-point.y)*height/2];
+    });
+    ctx.save();
+    ctx.transform((rightX-x)/image.width,(rightY-y)/image.width,(downX-x)/image.height,(downY-y)/image.height,x,y);
+    ctx.drawImage(image,0,0);ctx.restore();
+  });
 }
 
 export function compatibleRearCar(appearance) {
-  const key = [appearance.plate, appearance.color, ...appearance.spec].join('/');
+  const key = [appearance.carType||'gt',appearance.plate,appearance.color,...appearance.spec,...(appearance.partVariants??[])].join('/');
   if (rearImages.has(key)) return rearImages.get(key);
   const car = rearModel ||= createRaceCar(THREE, {appearance, studio: true});
   car.setAppearance(appearance);
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 160;
-  const camera = new THREE.OrthographicCamera(-1.60, 1.60, .80, -.80, .01, 16);
-  camera.position.set(0, 1.26, 6.8);
-  camera.lookAt(0, .52, 0);
+  const roof=car.object.userData.roofHeight, halfHeight=Math.max(.8,roof*.63);
+  const camera = new THREE.OrthographicCamera(-2*halfHeight, 2*halfHeight, halfHeight, -halfHeight, .01, 16);
+  camera.position.set(0, roof+.12, 6.8);
+  camera.lookAt(0, roof*.49, 0);
   camera.updateMatrixWorld();
   drawModel2d(canvas.getContext('2d'), car.object, camera, appearance, canvas.width, canvas.height);
-  const lights = [-1, 1].map(side =>
-    [[.17, .523, 2.349], [.67, .503, 2.352], [.943, .536, 2.203]].map(([x, y, z]) =>
-      pointOnCanvas(camera, [side * x, y, z], 1, 1)));
-  const rear = {canvas, lights};
-  if (rearImages.size >= 8) rearImages.delete(rearImages.keys().next().value);
+  const fixture=carFixtures[appearance.carType]||carFixtures.gt;
+  const lights = [-1, 1].map(side => fixture.lights.map(([x, y, z]) =>
+    pointOnCanvas(camera, [side * x, y, -z], 1, 1)));
+  const [ex,ey,ez]=fixture.exhaust;
+  const exhaust=[-1,1].map(side=>pointOnCanvas(camera,[side*ex,ey,-ez],1,1));
+  const rear = {canvas, lights,exhaust};
+  if (rearImages.size >= 16) rearImages.delete(rearImages.keys().next().value);
   rearImages.set(key, rear);
   return rear;
 }
@@ -204,8 +250,12 @@ function drawPreview(canvas, appearance) {
   if (!ctx) return;
   if (!studio) studio = makeStudio(appearance);
   const {camera, car, scene, renderer} = studio;
+  car.setAppearance(appearance);
   const aspect = width / height;
-  const lensHeight = Math.max(3.2, 5.45 / aspect);
+  const front=!!canvas.closest('.type-card');
+  camera.position.set(7.2,3.15,front?-8.2:8.2);
+  camera.lookAt(0,car.object.userData.roofHeight*.46,0);
+  const lensHeight = Math.max(2.60, 5.5 / aspect);
   camera.left = -lensHeight * aspect / 2;
   camera.right = -camera.left;
   camera.top = lensHeight / 2;
@@ -220,8 +270,7 @@ function drawPreview(canvas, appearance) {
     canvas.width = rw;
     canvas.height = rh;
   }
-  drawStudioFloor(ctx, rw, rh, camera);
-  car.setAppearance(appearance);
+  drawStudioFloor(ctx, rw, rh, camera, appearance);
   car.update({spec: appearance.spec});
   let drawn = false;
   if (renderer) {
@@ -238,7 +287,8 @@ function drawPreview(canvas, appearance) {
   }
   if (!drawn) drawModel2d(ctx, car.object, camera, appearance, rw, rh);
   canvas.dataset.renderer = drawn ? 'webgl2' : 'canvas2d';
-  placePins(canvas, camera, width, height);
+  canvas.dataset.renderedCarType = appearance.carType||'gt';
+  placePins(canvas, camera, width, height,appearance);
 }
 
 function drawQueuedPreview() {

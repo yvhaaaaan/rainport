@@ -1,19 +1,20 @@
-import {L,clamp,input,inputStep,sample,tick,rank} from './physics.mjs';
+import {clamp,input,inputStep,normalizeControls,sample,tick,rank} from './physics.mjs';
+import {courseById} from './courses.mjs';
 
 // Give keyboard transitions time to arrive before the referee commits that part of
 // the lap. Rendering runs on the local race clock; settlement uses the referee only.
 const inputWindowMs=360;
-const validKeys=k=>Array.isArray(k)&&k.length===3&&[0,1].includes(k[0])&&[0,1].includes(k[1])&&[-1,0,1].includes(k[2]);
 const gridTime=(t,step)=>+(Math.ceil(t/step-1e-7)*step).toFixed(3);
 export function enableControls(r){r.controlStream=true;r.received=0;r.upcoming=[];}
 
 export function receiveControls(r,changes,now){
   if(!Array.isArray(changes)||changes.length>64)throw Error('输入批次无效');
+  const checked=changes.map(event=>{
+    if(!Array.isArray(event)||!Number.isSafeInteger(event[0])||!Number.isFinite(event[1]))throw Error('驾驶输入无效');
+    return [event[0],event[1],...normalizeControls(r,event.slice(2))];
+  });
   let previous=r.upcoming.at(-1)?.[1]??r.t;
-  for(const event of changes){
-    if(!Array.isArray(event)||event.length!==5||!Number.isSafeInteger(event[0])||
-       !Number.isFinite(event[1])||!validKeys(event.slice(2)))throw Error('驾驶输入无效');
-    const [seq,requested,...keys]=event;
+  for(const [seq,requested,...keys] of checked){
     if(seq<=r.received)continue;
     if(seq!==r.received+1)break; // A retry includes all unacknowledged transitions in order.
     const seconds=Math.max(0,(now-r.ms)/1000);
@@ -45,6 +46,7 @@ const corrected=['d','x','yaw'];
 const shortAngle=a=>a>Math.PI?a-Math.PI*2:a< -Math.PI?a+Math.PI*2:a;
 export function makePrediction(opening,wall=Date.now(),clock=performance.now()){
   const origin=clock+opening.ms-wall, bots=opening.bots,dt=inputStep(opening);
+  const length=courseById(opening.courseId).length;
   let anchor=opening, sequence=opening.received||0, pending=[], lastKeys=null;
   let sim, before={}, transitions=[], cursor=0, lastPaint=null;
   const offsets={d:0,x:0,yaw:0};
@@ -93,7 +95,8 @@ export function makePrediction(opening,wall=Date.now(),clock=performance.now()){
       pending=pending.filter(e=>e[0]>(frame.received||0));
     },now);
   }
-  function controls(keys,now=performance.now()){
+  function controls(rawKeys,now=performance.now()){
+    const keys=normalizeControls(anchor,rawKeys);
     if(lastKeys&&keys.every((k,i)=>k===lastKeys[i]))return false;
     lastKeys=[...keys];
     const event=[++sequence,gridTime(elapsed(now),dt),...keys];
@@ -111,7 +114,7 @@ export function makePrediction(opening,wall=Date.now(),clock=performance.now()){
       offsets[k]-=correction;
       if(Number.isFinite(r[k]))r[k]+=offsets[k];
     }
-    r.d=clamp(r.d,0,L);
+    r.d=clamp(r.d,0,length);
     return r;
   }
   reset();

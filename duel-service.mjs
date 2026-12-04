@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomBytes, createHash} from 'node:crypto';
 import players from './fabric/chaincode/players.js';
-import {createDuelRooms, loadDuelVerifier} from './duel-rooms.mjs';
+import {archivedIndividualHashes,createDuelRooms,loadDuelVerifier} from './duel-rooms.mjs';
 import {startingLanes} from './duel-verifier.mjs';
 
 const playerId = /^player:[a-f0-9]{64}$/;
@@ -12,7 +12,7 @@ const randomToken = () => randomBytes(32).toString('hex');
 const terminal = duel => ['closed', 'settled'].includes(duel.status);
 
 export async function createDuelService(ledger, directory, atomic) {
-  const {domain} = await ledger.playerDomain();
+  const {domain, physicsVersion=6, courseIds=['rainport']} = await ledger.playerDomain();
   const verifier = await loadDuelVerifier(directory);
   const rules = path.join(directory, 'verifiers');
   fs.mkdirSync(rules, {recursive:true});
@@ -28,20 +28,23 @@ export async function createDuelService(ledger, directory, atomic) {
     if (pending.delete(id)) savePending();
   }
   const rooms = createDuelRooms({
-    dir:directory,
+    dir:directory, physicsVersion, courseIds,
     verifierHash:verifier.hash,
     legacyPrograms:verifier.legacyPrograms,
-    async start({id, seed, code, players: entrants}) {
+    async start({id, seed, code, physicsVersion, courseId, players: entrants}) {
       // Retain the proposed manifest across an ambiguous Gateway commit.
       let entry = pending.get(id);
       if (!entry) {
-        const roster = await Promise.all(entrants.map(async ({id:driver,carId}) => {
+        const roster = await Promise.all(entrants.map(async ({id:driver,carId,carType='gt'}) => {
           const car = await ledger.asset(carId);
           if (car.model !== 0 || car.owner !== driver || car.parts.some(p => !p)) throw Error('请选择自己的完整赛车');
           const parts = await Promise.all(car.parts.map(p => ledger.asset(p)));
-          return {id:driver, config:[carId, ...car.parts], spec:parts.map(p => p.model)};
+          return {id:driver, ...(physicsVersion >= 5 ? {carType} : {}), config:[carId, ...car.parts],
+            spec:parts.map(p => p.model)};
         }));
-        const manifest = {id,seed,players:roster,finishPolicy:'individual-v1',physicsVersion:4,verifierHash:verifier.hash,
+        const manifest = {id,seed,players:roster,finishPolicy:'individual-v1',physicsVersion,
+          ...(physicsVersion>=7 ? {courseId} : {}),
+          verifierHash:archivedIndividualHashes[physicsVersion] ?? verifier.hash,
           initial:{step:0,lanes:startingLanes(roster.length)},stepMs:10};
         entry = {manifest, code, deadline:0};
         pending.set(id, entry);
@@ -141,7 +144,7 @@ export async function createDuelService(ledger, directory, atomic) {
   }, 5000);
   sweep.unref();
   async function api(route, b, token) {
-    if (route === 'domain') return {domain};
+    if (route === 'domain') return {domain,courseIds};
     if (route === 'register') {
       if (b.envelope?.action !== 'register') throw Error('注册签名无效');
       await atomic(() => ledger.playerAction(b.envelope));
@@ -186,7 +189,7 @@ export async function createDuelService(ledger, directory, atomic) {
       case 'player': return ledger.player(id);
       case 'inventory': {
         const [player, market] = await Promise.all([ledger.player(id),ledger.marketState()]);
-        return {player, assets:market.assets.filter(a => a.owner === id),
+        return {player, courseIds, assets:market.assets.filter(a => a.owner === id),
           orders:market.orders.filter(o => o.kind <= 2 && (o.status === 1 || o.maker === id || o.buyer === id)),
           items:market.assets.filter(a => a.lock && a.model)};
       }
@@ -217,9 +220,9 @@ export async function createDuelService(ledger, directory, atomic) {
         });
       }
       case 'current': return {room:track(await rooms.current(id))};
-      case 'create': return track(await rooms.create(id,b.car,b.capacity));
-      case 'join': return track(await rooms.join(id,b.code,b.car));
-      case 'match': return track(await rooms.match(id,b.car,b.capacity));
+      case 'create': return track(await rooms.create(id,b.car,b.capacity,b.carType,b.courseId));
+      case 'join': return track(await rooms.join(id,b.code,b.car,b.carType));
+      case 'match': return track(await rooms.match(id,b.car,b.capacity,b.carType,b.courseId));
       case 'poll': return track(await rooms.poll(id,b.code));
       case 'drive': return rooms.drive(id,b.code,b.changes);
       case 'leave': {
@@ -243,6 +246,7 @@ export async function createDuelService(ledger, directory, atomic) {
   }
   function source(hash) {
     if (!hashPattern.test(hash)) return null;
+    if (verifier.archivedSources.has(hash)) return verifier.archivedSources.get(hash);
     const file = path.join(rules,hash+'.mjs');
     if (!fs.existsSync(file)) return null;
     const bytes = fs.readFileSync(file);

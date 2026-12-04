@@ -1,0 +1,172 @@
+[
+  {
+    "case": 1,
+    "text": "按排名掉落，重开结算与重复抽取保持同一编号",
+    "values": {
+      "race": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147",
+      "rank": 1,
+      "prize": 22,
+      "total": 84.789,
+      "receipt": {
+        "hash": "0xc5da06e72b378dab5e737e63adce2251194d29bcd2bb6dfc9e1d170259863262",
+        "block": 48,
+        "status": 1
+      },
+      "count": 22
+    }
+  },
+  {
+    "case": 2,
+    "text": "装车后二跑，来源赛事与首次使用赛事分别可查",
+    "values": {
+      "prize": 22,
+      "origin": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147",
+      "firstUse": "0xe9b1053adbc71e47fc692e72443ce1f2a41eb11289ff3cc32b9e9d60d645e19a",
+      "rank": 1,
+      "sectors": [
+        42.435,
+        36.366
+      ],
+      "fit": {
+        "hash": "0x2d99a0a752982f2ea41a687281f3e088277fc162fef64a7835aa6d9ecb53397b",
+        "block": 49,
+        "status": 1
+      },
+      "traceSamples": 317
+    }
+  },
+  {
+    "case": 3,
+    "text": "拆下指定雨胎，过户后保留原车手参赛履历",
+    "values": {
+      "serial": 7,
+      "listing": {
+        "hash": "0x8464cdc68efe077dca4faf497f6190635d6d5045da790cc14860d4ddc4ec3aa6",
+        "block": 54,
+        "status": 1
+      },
+      "buy": {
+        "hash": "0xa10f919ad6e65dccb0cd4819fa4644dd15b06e8ea4da6ec3c5c04f43c9a975c4",
+        "block": 55,
+        "status": 1
+      },
+      "mountedOn": 5,
+      "originalLap": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147"
+    }
+  },
+  {
+    "case": 4,
+    "text": "求购托管、主动同款撮合、指定编号隔离、撤单退款",
+    "values": {
+      "escrowDelta": 52,
+      "bid": {
+        "hash": "0x9b7213d6d56d8ba0aba77cad8be8efcdec60ed51dc2636f4461184bed89ecd16",
+        "block": 57,
+        "status": 1
+      },
+      "filled": {
+        "hash": "0x5ab25a7d739f5560c77691a7566f9bf69735085472ea0dd76b28482d4a7c21a8",
+        "block": 60,
+        "status": 1
+      },
+      "price": 52,
+      "excludedOrder": 9,
+      "returned": 40,
+      "refund": {
+        "hash": "0x755d8a6ecaedd125f365bfa2874d77ebe987aafcccbcee028fc0b3513c0e5b12",
+        "block": 62,
+        "status": 1
+      }
+    }
+  },
+  {
+    "case": 5,
+    "text": "500 CR 整车原子交割，买家使用原配置完赛",
+    "values": {
+      "ids": [
+        1,
+        22,
+        3,
+        4
+      ],
+      "buyCar": {
+        "hash": "0xaa8956875c260e9aeadcb80ab3a02dc1c5419596fd43ff964b34778ece2a7b6e",
+        "block": 65,
+        "status": 1
+      },
+      "seller": 490,
+      "buyer": -500,
+      "fee": 10,
+      "race": "0x2b4e5eaa5af607503a35baafd3786ae67739b7e93fcfd64292459acf8d8af18e",
+      "total": 81.901
+    }
+  },
+  {
+    "case": 6,
+    "text": "两个独立买方竞争同一编号，仅成交者取得部件并支付货款",
+    "values": {
+      "serial": 19,
+      "attempts": [
+        {
+          "ok": true,
+          "hash": "0xb1b3d8613e84cb29a407ab4fb36b549e62851ef93167f7260a7de2ec51865629",
+          "block": 70,
+          "status": 1
+        },
+        {
+          "ok": false,
+          "hash": "0xced7723055f995cc8489f22693460b2b33fc95ba40895f1718b07fb73b91b80b",
+          "block": 71,
+          "status": 0,
+          "reason": "OrderClosed"
+        }
+      ],
+      "spends": [
+        111,
+        0
+      ],
+      "winner": "B",
+      "owner": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+    }
+  },
+  {
+    "case": 7,
+    "text": "整车挂牌期间拒绝拆胎和单卖，撤单后拆胎并按编号挂牌",
+    "values": {
+      "tire": 3,
+      "listed": {
+        "hash": "0x71bb0a82cbf1dbb317bc223349b7c63c5e9b15d4c3ffaa454debdfb05b44b01a",
+        "block": 72,
+        "status": 1
+      },
+      "detachRejection": {
+        "reason": "CarListed",
+        "receipt": {
+          "hash": "0x6d4f38b46dc7528a2eaaa825a3d241d2977ecbe77660b9bed888cafd3b8f6250",
+          "block": 73,
+          "status": 0,
+          "reason": "CarListed"
+        }
+      },
+      "rejection": {
+        "reason": "AssetListed",
+        "receipt": {
+          "hash": "0x41b4e69cbc4c8f4c56aef6511bc9f6b753c5b7b070a3889aee9f8df3b3573340",
+          "block": 74,
+          "status": 0,
+          "reason": "AssetListed"
+        }
+      },
+      "cancelled": {
+        "hash": "0x8e137deaff15ed35bee9a4aa898f3859b84c7157982ccdd516c18d8dcaccf6d9",
+        "block": 75,
+        "status": 1
+      },
+      "relist": {
+        "hash": "0x759a2598f5396498206c6d9d08e0cbb8966c8d877b9e6f3721d83ac034aaf8d8",
+        "block": 77,
+        "status": 1
+      }
+    }
+  }
+]

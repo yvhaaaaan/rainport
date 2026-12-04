@@ -1,6 +1,5 @@
 {
   "chainId": 31337,
-  "chainDirectory": "C:\\WINDOWS\\TEMP\\rainport-book-4R48xS",
   "results": [
     {
       "check": "同价卖单按时间优先，买方剩余托管款立即返还",
@@ -9,7 +8,7 @@
       "paid": 58,
       "returned": 17,
       "buy": {
-        "hash": "0x4a6e56cecdeaffabb888f225ccd3b9ac6164e9757e5537a150fdfcefd43eb09c",
+        "hash": "0xe55431b01f7a593220a2fc877ab36a809f05e8f4dabc7874375b34e425ca5912",
         "block": 47
       }
     },
@@ -19,7 +18,7 @@
       "laterBid": 10,
       "price": 52,
       "match": {
-        "hash": "0xa8d32170271b177cb96e3795d85b6ab9e5c8f249a045d6786a372469944eec67",
+        "hash": "0xcf63b42d7cb684c2870544150249be214973399e26beb86227ff9ba021d0e88e",
         "block": 50
       }
     },
@@ -33,11 +32,11 @@
       ],
       "refund": 35,
       "releasedCar": {
-        "hash": "0xde8b0a8a8403a8455fed757cbfd4be9bec2ce5a2b37b94b3bad9bed3e37f849f",
+        "hash": "0x94064524621fba1fd38c0d735d699ea4bbcef3223abccd67a1ccc68c36e1f9cd",
         "block": 54
       },
       "releasedBid": {
-        "hash": "0x2935ded4dd90fe8d44bcda9aacc188b1434dcf9808cad99823af3a9494cfb1a7",
+        "hash": "0x2a97a5557a21242da250f74ed985a8140e414cbba461aae4c50b4abe7f698776",
         "block": 55
       }
     }

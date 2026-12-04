@@ -41,7 +41,8 @@ class Rainport extends Contract {
   }
 
   async GetPlayerDomain(ctx) {
-    return {domain: await players.domain(new Ledger(ctx.stub))};
+    const {courseIds,CURRENT_PHYSICS_VERSION}=await import('./verifiers/individual-v1.mjs');
+    return {domain: await players.domain(new Ledger(ctx.stub)), courseIds, physicsVersion:CURRENT_PHYSICS_VERSION};
   }
 
   async GetPlayer(ctx, id) {

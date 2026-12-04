@@ -120,11 +120,12 @@ try{
   const snap=await call('Page.captureScreenshot',{format:'png'});
   fs.writeFileSync(path.join(evidence,name),Buffer.from(snap.data,'base64'));
  }
- async function active(config){
+ async function active(config,type='gt'){
   const state=await until(async()=>(await game.state('A')).active,'链上起跑配置');
   assert.deepEqual(state.config,config);
   await has('.race-world[data-renderer]');
-  const name=config[0]?'潮汐 GT #'+String(config[0]).padStart(3,'0'):'港务借用车';
+  const model={gt:'潮汐 GT',rally:'雨港拉力车',classic:'港湾经典',prototype:'海风原型'}[type];
+  const name=config[0]?model+' #'+String(config[0]).padStart(3,'0'):'港务借用车'+(type==='gt'?'':' · '+model);
   await until(()=>js(query('#race-car')+'?.textContent.trim()==='+JSON.stringify(name)),'车手界面 '+name);
   return state;
  }
@@ -204,6 +205,57 @@ try{
  assert(options.some(o=>o.value==='0'&&!o.disabled),JSON.stringify(options));
  await screenshot('unavailable-chassis.png');
  checks.push({name:'挂牌和未装齐的车在发车区可见，借用车仍可用',options});
+ await select('#carSelect',0);
+ await click('.type-choice','雨港拉力车');
+ await reloadLobby();
+ assert.equal(await value('input[name=lobby-type]:checked'),'rally');
+ await screenshot('rally-selection.png');
+ await click('main button','^进入雨港$');
+ const selected=await active([0,0,0,0],'rally');
+ assert.equal(selected.carType,'rally');
+ const shift=type=>call('Input.dispatchKeyEvent',{type,key:'Shift',code:'ShiftLeft',windowsVirtualKeyCode:16});
+ await shift('keyDown');
+ await has('.raceview.is-boosting');
+ await until(async()=>Number(await value('#nitro-charge'))<4700,'氮气余量下降');
+ await screenshot('rally-boost.png');
+ await shift('keyUp');
+ await until(async()=>!(await js('document.querySelector(".raceview").classList.contains("is-boosting")')),'松开后停止加速');
+ const remaining=(await game.state('A')).active.nitroMs;
+ assert(remaining>=0&&remaining<5000);
+ checks.push({name:'拉力车型刷新后保留，Shift 加速同步到正式赛事和仪表',remaining});
+ await finishWithExit();
+ const oldUrl=url+'/practice.html?course=quarry';
+ const redirect=await fetch(oldUrl,{redirect:'manual'});
+ assert.equal(redirect.status,302);
+ assert.equal(redirect.headers.get('location'),'/');
+ assert.equal(redirect.headers.get('cache-control'),'no-store');
+ await call('Page.navigate',{url:oldUrl});
+ await lobby();
+ assert.equal(await js('location.href'),url+'/');
+ assert.equal(await js(query('a[href*="practice.html"]')+'===null'),true);
+ checks.push({name:'旧试玩书签跳转至以太坊发车区，页面仅提供链上参赛入口'});
+ assert.deepEqual(await js("[...document.querySelectorAll('[name=lobby-type]')].map(el=>el.value)"),
+  ['gt','rally','classic','prototype']);
+ for(const [type,title] of [['classic','港湾经典'],['prototype','海风原型']]){
+  await click('.type-choice',title);await reloadLobby();
+  assert.equal(await value('input[name=lobby-type]:checked'),type);
+ }
+ await click('main button','^进入雨港$');
+ const mobile=await active([0,0,0,0],'prototype');
+ assert.equal(Number((await game.race(mobile.id,game.wallets.A)).stage),1);
+ await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+ const touchPoint=key=>js(`(()=>{const r=document.querySelector('[data-key="${key}"]').getBoundingClientRect();
+   return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+ const left={...await touchPoint('a'),id:1},nitro={...await touchPoint('n'),id:2};
+ await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[left]});
+ await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[left,nitro]});
+ await has('.raceview.is-boosting [data-key=a][aria-pressed=true]');
+ assert.equal(await js(query('[data-key=w]')+'.getAttribute("aria-pressed")'),'true');
+ await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await until(()=>js('!document.querySelector(".pedals .down")'),'抬手后清空触控');
+ assert.match(await js(query('#race-car')+'.textContent'),/海风原型/);
+ checks.push({name:'链上发车区可记住两种新车型，手机驾驶原型赛车时双指可同时转向、给油和使用氮气',race:mobile.id});
  assert.deepEqual(errors,[]);
 }finally{
  fs.writeFileSync(path.join(evidence,'checks.json'),JSON.stringify({browser:'Chrome',ledger:'隔离 Ganache',clientSHA256,checks,errors},null,2)+'\n');

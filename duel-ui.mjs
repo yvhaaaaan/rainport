@@ -4,6 +4,12 @@ import {paint,releaseTrack} from './art.mjs';
 import {models,rarity} from './physics.mjs';
 import {cockpitMarkup,readInstruments} from './race-hud.mjs';
 import {bindDriveControls} from './race-controls.mjs';
+import {carAppearance,fleetAppearance} from './car-appearance.mjs';
+import {renderCarPreviews} from './car-preview.mjs';
+import {carTypePicker,carTypeName,preferredCarType,rememberCarType} from './car-selection.mjs';
+import {courseById} from './courses.mjs';
+import {coursePicker,coursePoolRows,courseDistance,preferredCourse,rememberCourse} from './course-selection.mjs';
+import {partPicture,partInspector} from './part-display.mjs';
 
 const $ = s => document.querySelector(s);
 const main = $('#duel'), nav = $('nav'), notice = msg => $('.toast').textContent = msg;
@@ -21,6 +27,7 @@ const raceClock = t => Math.floor(t/60)+':'+(t%60).toFixed(3).padStart(6,'0');
 let domain, key, alias=sessionStorage.getItem('duel.alias')||'', token=sessionStorage.getItem('duel.token')||'';
 let room=null, inventory, race, chain, review, timer, busy=false, generation=0;
 let pending=[],localInputs=[],seq=0, keys=[0,0,0], screen='', pollError='';
+let entryCourse=new URLSearchParams(location.hash.slice(1)).get('course');
 const logKey=()=> 'duel.inputs.'+room.id+'.'+key.id;
 function addInput(input) {
   const event=[++seq,...input];
@@ -31,7 +38,7 @@ function saveInputs() {
   try {sessionStorage.setItem(logKey(),JSON.stringify(localInputs));}catch{}
 }
 function logMatches() {
-  return matchesPlayerInputs(room.log,room.automatic??[],room.received,localInputs);
+  return matchesPlayerInputs(room.log,room.automatic??[],room.received,localInputs,room.manifest.physicsVersion);
 }
 window.addEventListener('pagehide',saveInputs);
 
@@ -52,10 +59,19 @@ function stopRace() {
   if(race){race.controls.destroy();cancelAnimationFrame(race.raf);releaseTrack(race.canvas);race=null;}
   $('#rainport').classList.remove('is-racing');
 }
+const setupKey=()=>domain+':'+key.id;
+function showCarTypes(){
+  const holder=$('#car-types'),car=inventory.assets.find(a=>a.id===Number($('#car').value));
+  if(!car){holder.replaceChildren();return;}
+  holder.innerHTML=carTypePicker('duel-type',car.id,car.parts,preferredCarType(setupKey(),car.id));
+  const spec=car.parts.map(id=>inventory.assets.find(part=>part.id===id)?.model||0);
+  renderCarPreviews(main,canvas=>carAppearance([car.id,...car.parts],spec,canvas.dataset.carType));
+  holder.onchange=e=>rememberCarType(setupKey(),car.id,e.target.value);
+}
 function entry() {
   generation++;clearTimeout(timer);stopRace();room=null;review=null;chain=null;screen='entry';nav.innerHTML='';
   $('.account').textContent='Fabric 联机';
-  main.innerHTML='<div class="entry"><div class="coast"><h1>雨港联机赛</h1><p>2–4 名真人车手，AI 补齐八车，一圈 3.78 公里。</p></div>'+
+  main.innerHTML='<div class="entry"><div class="coast"><h1>雨港联机赛</h1><p>2–4 名真人车手，AI 补齐八车。房主选图，同场车手争夺这张地图的配件。</p></div>'+
     '<form><h2>车手登录</h2><label for="alias">本机账号名</label><input id="alias" maxlength="80" autocomplete="username" value="'+esc(alias)+'" required>'+
     '<p class="note">第一次参赛请注册。签名密钥保存在这个浏览器中，清除网站数据将失去该身份。</p><div class="actions">'+button('login','登录','',true)+button('register','注册新车手')+'</div></form></div>';
 }
@@ -81,14 +97,25 @@ async function home() {
 async function lobby() {
   generation++;clearTimeout(timer);stopRace();room=null;chain=null;review=null;screen='lobby';
   inventory=await api('inventory');header();
+  const courseIds=inventory.courseIds??['rainport'];
+  const selected=courseIds.includes(entryCourse)?entryCourse:preferredCourse(setupKey(),courseIds);
+  if(entryCourse){rememberCourse(setupKey(),selected);entryCourse=null;}
   const options=inventory.assets.filter(a=>!a.model&&!a.lock&&a.parts.every(Boolean)&&a.busy<=Date.now()/1000)
-    .map(a=>'<option value="'+a.id+'">'+esc(nameOf(a))+'</option>').join('');
-  main.innerHTML='<h1>联机发车区</h1><div class="panel-grid">'+sheet('邀请与匹配',
-    '<label for="car">参赛车辆</label><select id="car">'+options+'</select>'+
+    .map(a=>'<option value="'+a.id+'">底盘 '+serial(a.id)+' · '+esc(rarity[a.edition])+'</option>').join('');
+  main.innerHTML='<h1>联机发车区</h1>'+coursePicker(courseIds,selected)+'<div class="panel-grid">'+sheet('邀请与匹配',
+    '<label for="car">参赛底盘</label><select id="car">'+options+'</select><div id="car-types"></div>'+
     '<label for="capacity">建房或匹配人数</label><select id="capacity">'+[2,3,4].map(n=>'<option value="'+n+'">'+n+' 名真人 ＋ '+(8-n)+' 辆 AI</option>').join('')+'</select>'+
     '<div class="actions">'+button('create','创建房间','',true)+button('match','快速匹配')+'</div>'+
     '<label for="code">好友房间码</label><div class="actions"><input id="code" maxlength="6" placeholder="6 位房间码" autocomplete="off">'+button('join','加入房间')+'</div>')+
-    sheet('比赛规则','<p>输入房间码加入好友，或与选择相同人数的车手快速配对。人齐后同时发车。使用方向键或 WASD 驾驶，触屏可用方向和踏板按钮。</p><p>完赛后核对驾驶记录和用时，签名领取自己的赛果。即使其他人退赛、掉线或拒签，你仍可跑完并独立结算。</p>')+'</div>';
+    sheet('赛道与奖池','<div id="course-details"></div><p>快速匹配会寻找地图和人数都相同的房间。用好友房间码加入时，以房主的地图为准。</p><p>人齐后同时发车。用方向键或 WASD 驾驶，按住 Shift 或屏幕氮气踏板加速。每场有 5 秒氮气，可以分段使用。其他车手掉线或退赛时，你仍可独立完赛并核验领奖。</p>')+'</div>';
+  function showCourse(id){
+    const course=courseById(id);
+    $('#course-details').innerHTML='<h3>'+course.name+'</h3><p>'+course.description+'</p><p>'+course.sectors.join(' → ')+' · '+courseDistance(course.length)+'</p>'+coursePoolRows(id);
+  }
+  showCourse(selected);
+  $('.course-picker').onchange=e=>{rememberCourse(setupKey(),e.target.value);showCourse(e.target.value)};
+  $('#car').onchange=showCarTypes;
+  showCarTypes();
 }
 function schedule(ms=room?.phase==='racing'?85:1100) {
   clearTimeout(timer);if(room)timer=setTimeout(poll,ms);
@@ -130,7 +157,7 @@ async function poll() {
 function accept(next) {
   const old=room;room=next;header();
   if(old?.id!==next.id){
-    pending=[];seq=next.received||0;keys=[0,0,0];chain=null;review=null;localInputs=[];
+    pending=[];seq=next.received||0;keys=next.manifest?.physicsVersion>=5?[0,0,0,0]:[0,0,0];chain=null;review=null;localInputs=[];
     try{localInputs=JSON.parse(sessionStorage.getItem(logKey())||'[]').filter(e=>Array.isArray(e)&&e[0]<=seq);}catch{}
   }
   pending=pending.filter(event=>event[0]>next.received);
@@ -149,8 +176,10 @@ function accept(next) {
     const capacity=next.capacity??2;
     main.innerHTML=sheet(next.phase==='waiting'?'等待车手入场':'正在登记发车配置',
       '<p>房间码</p><strong class="room-code" id="room-code">'+esc(next.code)+'</strong>'+
+      '<p>'+courseById(next.courseId).name+' · '+courseDistance(courseById(next.courseId).length)+'</p>'+
       '<p class="note">'+next.members.length+' / '+capacity+' 名车手已加入 · '+(8-capacity)+' 辆 AI</p>'+
-      list(next.members.map((id,n)=>row(esc(driverLabel(id,n)),next.connected[n]?'在线':'等待重连')))+button('leave','退出房间'));return;
+      list(next.members.map((id,n)=>row(esc(driverLabel(id,n))+' · '+carTypeName(next.carTypes?.[n]),next.connected[n]?'在线':'等待重连')))+button('leave','退出房间'));
+    renderCarPreviews(main);return;
   }
   if(next.phase==='closed'&&!next.manifest){
     screen='closed';main.innerHTML=sheet('房间已关闭','<p>'+esc(next.reason)+'</p>'+button('leave','返回发车区'));return;
@@ -160,9 +189,11 @@ function accept(next) {
 function startCockpit() {
   screen='racing';$('#rainport').classList.add('is-racing');
   const peers=room.manifest.players.flatMap((p,n)=>p.id===key.id?[]:[{id:p.id,n}]);
+  const course=courseById(room.manifest.courseId);
   main.innerHTML=cockpitMarkup('<div id="peer-position" aria-label="真人对手">'+peers.map(p=>
     '<div class="peer-line"><span>'+esc(driverLabel(p.id,p.n))+'</span><b></b></div>').join('')+'</div>'+
-    button(room.manifest.finishPolicy==='individual-v1'?'withdraw':'refuse','退出比赛'));
+    button(room.manifest.finishPolicy==='individual-v1'?'withdraw':'refuse','退出比赛'),room.manifest.physicsVersion>=5,course.id);
+  renderCarPreviews(main);
   const view=$('.raceview'),canvas=$('.race-world'),instruments=readInstruments(view,raceClock);
   const withdrawButton=view.querySelector('[data-act=withdraw]');
   const peerBadges=[...view.querySelectorAll('.peer-line b')];
@@ -172,14 +203,17 @@ function startCockpit() {
   const controls=bindDriveControls(view,next=>{if(!race||room?.phase!=='racing')return;keys=next;addInput(keys);},()=>busy||room?.phase!=='racing');
   race={canvas,controls,latest:performance.now()};
   // On reconnect explicitly reset any pedal held by the previous browser session.
-  addInput([0,0,0]);
+  keys=room.manifest.physicsVersion>=5?[0,0,0,0]:[0,0,0];
+  addInput(keys);
   function draw(now) {
     if(!race||room?.phase!=='racing')return;
     const own=room.drivers.find(p=>p.id===key.id),others=peers.map(p=>room.drivers[p.n]);
     const player=room.manifest.players.find(p=>p.id===key.id);
     const elapsed=Math.min(.10,Math.max(0,(now-race.latest)/1000));
-    const predict=p=>({...p,d:p.done||Number.isInteger(p.dnfStep)?p.d:Math.min(3780,p.d+p.v*elapsed)});
-    const car={...predict(own),keys,config:player.config,spec:player.spec,opponents:[...others,...room.bots].map(predict)};
+    const predict=p=>({...p,d:p.done||Number.isInteger(p.dnfStep)?p.d:Math.min(course.length,p.d+p.v*elapsed)});
+    const rivals=others.map((driver,i)=>({...room.manifest.players[peers[i].n],...predict(driver)}));
+    const bots=room.bots.map((bot,i)=>({...predict(bot),appearance:fleetAppearance(i,room.manifest.physicsVersion)}));
+    const car={...predict(own),keys,courseId:course.id,physicsVersion:room.manifest.physicsVersion,carType:player.carType,config:player.config,spec:player.spec,opponents:[...rivals,...bots]};
     paint(canvas,car);instruments(car,own.rank,null,(room.startMs-room.serverMs)/1000-elapsed);
     others.forEach((peer,n)=>{
       const status=peer.done?' · 已完赛':room.connected[peers[n].n]?'':' · 掉线';
@@ -193,7 +227,7 @@ function startCockpit() {
     }
     race.raf=requestAnimationFrame(draw);
   }
-  $('#race-car').textContent=room.drivers.length+' 人赛 · '+room.code;
+  $('#race-car').textContent=carTypeName(room.manifest.players.find(p=>p.id===key.id).carType)+' · '+room.drivers.length+' 人赛';
   race.raf=requestAnimationFrame(draw);
 }
 const reasons={expired:'确认超时',refused:'车手拒签或退赛',disagreement:'车手的赛果摘要不一致'};
@@ -219,7 +253,7 @@ function showReview() {
   const individual=chain.manifest.finishPolicy==='individual-v1', mine=chain.playerStatus?.[i];
   const personalDone=['claimed','refused','withdrawn','dnf'].includes(mine);
   const source='/duel/verifiers/'+chain.manifest.verifierHash+'.mjs';
-  let content='<p>房间 '+esc(room.code)+(individual?(chain.logs?' · 赛果已登记':' · 赛果登记截止 '+until(chain.deadline*1000)):' · 确认截止 '+until(chain.deadline*1000))+'</p>'+
+  let content='<p>'+courseById(chain.manifest.courseId).name+' · 房间 '+esc(room.code)+(individual?(chain.logs?' · 赛果已登记':' · 赛果登记截止 '+until(chain.deadline*1000)):' · 确认截止 '+until(chain.deadline*1000))+'</p>'+
     '<details><summary>本场规则与链上记录</summary><p class="hash">'+esc(chain.manifest.id)+'</p><a href="'+source+'" target="_blank" rel="noopener">查看本场验证程序源码</a><p class="hash">SHA-256 '+esc(chain.manifest.verifierHash)+'</p>'+
     (chain.logs?chain.logs.map((log,n)=>'<details><summary>'+esc(driverLabel(roster[n].id,n))+' · '+log.length+' 条原始驾驶输入</summary><pre>'+esc(JSON.stringify(log))+'</pre></details>').join(''):'')+'</details>';
   if(room.reason)content+='<p>'+esc(room.reason)+'</p>';
@@ -230,7 +264,7 @@ function showReview() {
       const status=chain.playerStatus[n],r=chain.results?.[n];
       const outcome=r?(Number.isInteger(r.dnfStep)?' · 未完赛':' · 第 '+r.rank+' 名 · '+r.totalMs+' ms'):'';
       const reward=status==='claimed'?(chain.prizes[n]?' · 获得部件 '+serial(chain.prizes[n]):' · 未掉落'):'';
-      return row(esc(driverLabel(p.id,n))+outcome,esc(statusLabel[status]||status)+reward);
+      return row(esc(driverLabel(p.id,n))+' · '+carTypeName(p.carType)+outcome,esc(statusLabel[status]||status)+reward);
     }).join('')+'<p>'+chain.commitments.filter(Boolean).length+' / '+count+' 名车手签署驾驶记录 · '+chain.confirmations.filter(Boolean).length+' / '+count+' 名车手已确认</p>';
     if(chain.status==='closed')content+='<p>比赛已关闭 · '+esc(reasons[chain.reason]||chain.reason)+'</p>';
     else if(!chain.results)content+='<p>正在等待链上核验驾驶记录。</p>';
@@ -240,7 +274,7 @@ function showReview() {
   }
   if(!individual&&!chain.logs&&!finished)content+='<p>已提交记录摘要 '+chain.commitments.filter(Boolean).length+' / '+count+'</p>';
   if(!finished&&!personalDone&&!chain.commitments[i]&&room.log&&(!individual||mine==='eligible')){
-      content+='<details><summary>查看将签署的 '+room.log.length+' 条驾驶输入</summary><p>每行依次为序号、生效模拟步、油门、刹车、转向。</p><pre>'+
+      content+='<details><summary>查看将签署的 '+room.log.length+' 条驾驶输入</summary><p>每行依次为序号、生效模拟步、油门、刹车、转向'+(chain.manifest.physicsVersion>=5?'、氮气':'')+'。</p><pre>'+
         esc(room.log.map(e=>e.join('　')).join('\n'))+'</pre></details>';
       content+=logMatches()?button('commit','签名提交我的驾驶记录','',true):'<p class="bad">记录和本机发送的操作不符，请拒签。</p>';
   }
@@ -273,7 +307,17 @@ function showReview() {
 async function warehouse(target) {
   inventory=await api('inventory');screen=target;header();
   const mine=inventory.assets, orders=inventory.orders, market=target==='market';
-  const getItem=id=>[...mine,...inventory.items].find(a=>a.id===id);
+  const items=new Map([...mine,...inventory.items].map(a=>[a.id,a]));
+  function partRow(model,id,description,actions){
+    const label=model?'<div class="duel-part-row">'+partPicture(model,id)+'<span>'+description+'</span></div>':description;
+    return row(label,actions);
+  }
+  // Sold assets can leave both the player's inventory and the active market.
+  // The signed order retains the item's actual serial and model/edition key.
+  function orderPart(o,description,actions){
+    const id=o.ids[0],model=items.get(id)?.model??Math.floor(o.key/4);
+    return partRow(model,id,description,actions);
+  }
   let html='<h1>'+(market?'部件市场':'我的库存')+'</h1><p>可用余额 '+inventory.player.balance+' CR</p>';
   if(!market){
     html+=sheet('我的赛车和部件',list(mine.map(a=>{
@@ -282,28 +326,28 @@ async function warehouse(target) {
       else if(a.mount)actions+=' 装在 '+serial(a.mount);
       else if(!a.lock)actions+=button('offer','挂牌',a.id);
       else actions+=' 已挂牌';
-      return row(esc(nameOf(a)),actions);
+      return partRow(a.model,a.id,esc(nameOf(a)),actions);
     })));
   }else{
     const open=orders.filter(o=>o.status===1&&o.expires>Date.now()/1000);
     const cheapest=new Set();
     const askRows=open.sort((a,b)=>a.price-b.price||a.id-b.id).map(o=>{
-      const a=getItem(o.ids[0]),label=a?nameOf(a):serial(o.ids[0]);
+      const a=items.get(o.ids[0]),label=a?nameOf(a):serial(o.ids[0]);
       const own=o.maker===key.id,available=o.kind!==1||!cheapest.has(o.key);
       if(o.kind===1&&!own)cheapest.add(o.key);
-      return row(esc(label)+' · '+(o.kind===1?'同款卖单':'指定编号')+' · '+o.price+' CR',
+      return orderPart(o,esc(label)+' · '+(o.kind===1?'同款卖单':'指定编号')+' · '+o.price+' CR',
         (a?button('label','履历',a.id):'')+(own?button('cancel','签名撤单',o.id):available?button('buy','签名买入',o.id):'同款优先成交最低价'));
     });
     html+=sheet('在售部件',list(askRows));
     const expired=orders.filter(o=>o.maker===key.id&&o.status===1&&o.expires<=Date.now()/1000);
-    if(expired.length)html+=sheet('到期卖单',list(expired.map(o=>row('订单 '+serial(o.id)+' · 部件 '+serial(o.ids[0]),button('cancel','签名取回部件',o.id)))));
-    html+=sheet('我的成交记录',list(orders.filter(o=>o.status===2).map(o=>row('订单 '+serial(o.id)+' · '+o.paid+' CR · '+(o.buyer===key.id?'买入':'卖出'),button('receipt','交易回执',o.hashes.at(-1))))));
+    if(expired.length)html+=sheet('到期卖单',list(expired.map(o=>orderPart(o,'订单 '+serial(o.id)+' · 部件 '+serial(o.ids[0]),button('cancel','签名取回部件',o.id)))));
+    html+=sheet('我的成交记录',list(orders.filter(o=>o.status===2).map(o=>orderPart(o,'部件 '+serial(o.ids[0])+' · 订单 '+serial(o.id)+' · '+o.paid+' CR · '+(o.buyer===key.id?'买入':'卖出'),button('receipt','交易回执',o.hashes.at(-1))))));
   }
   main.innerHTML=html+'<section id="detail" aria-live="polite"></section>';
 }
 function offer(value) {
   const a=inventory.assets.find(a=>a.id===value);
-  $('#detail').innerHTML=sheet('出售 '+nameOf(a),
+  $('#detail').innerHTML=sheet('出售 '+nameOf(a),partPicture(a.model,a.id)+
     '<label for="ask-kind">挂牌方式</label><select id="ask-kind"><option value="2">按编号出售</option><option value="1">按同款出售</option></select>'+
     '<label for="price">售价（CR）</label><input id="price" type="number" value="68" min="1" max="1000000000" step="1">'+
     '<p class="note">订单有效期 7 天，成交手续费为 2%，向下取整。</p>'+button('list','签名挂牌',a.id,true));
@@ -311,7 +355,7 @@ function offer(value) {
 }
 async function showLabel(value) {
   const a=[...inventory.assets,...inventory.items].find(a=>a.id===value);
-  let details='<p>首任持有者 <span class="hash">'+esc(a.first)+'</span></p>';
+  let details=partInspector(a.model,a.id)+'<p>首任持有者 <span class="hash">'+esc(a.first)+'</span></p>';
   if(a.origin){
     details+='<p class="hash">来源比赛 '+esc(a.origin)+' · 第 '+a.originRank+' 名</p>';
     const {kind,race:source}=await api('origin',{asset:a.id});
@@ -335,6 +379,7 @@ async function showReceipt(hash) {
   box.scrollIntoView({block:'nearest'});
 }
 async function handle(action,value) {
+  if(action==='reconnect')return connect();
   if(action==='register'||action==='login')return login(action==='register');
   if(action==='logout'){
     await api('logout');sessionStorage.removeItem('duel.token');token='';key=null;entry();return;
@@ -359,8 +404,8 @@ async function handle(action,value) {
   if(['create','join','match'].includes(action)){
     const car=Number($('#car')?.value);
     if(!car)throw Error('请先选择可用的赛车');
-    const choice=action==='join'?{code:$('#code').value.trim().toUpperCase()}:{capacity:Number($('#capacity').value)};
-    try {accept(await api(action,{car,...choice}));}
+    const choice=action==='join'?{code:$('#code').value.trim().toUpperCase()}:{capacity:Number($('#capacity').value),courseId:$('.course-picker input:checked').value};
+    try {accept(await api(action,{car,carType:preferredCarType(setupKey(),car),...choice}));}
     catch(err){const active=(await api('current')).room;if(active)accept(active);throw err;}
     return;
   }
@@ -391,10 +436,16 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(b&&!b.disabled)void invoke(b.dataset.act,b.dataset.value);
 });
 document.addEventListener('submit',e=>{e.preventDefault();if(screen==='entry')void invoke('login');});
-try{
-  ({domain}=await api('domain'));
-  if(!crypto.subtle)throw Error('请使用 HTTPS 或 localhost 打开联机入口');
-  if(alias&&token&&(key=await findPlayerKey(alias))) {
-    try {await home();} catch(e){entry();notice(e.message);}
-  }else entry();
-}catch(e){main.textContent=e.message;}
+async function connect(){
+  try{
+    ({domain}=await api('domain'));
+    if(!crypto.subtle)throw Error('请使用 HTTPS 或 localhost 打开联机入口');
+    if(alias&&token&&(key=await findPlayerKey(alias))) {
+      try {await home();} catch(e){entry();notice(e.message);}
+    }else entry();
+  }catch(e){
+    main.innerHTML=sheet('等待 Fabric 节点','<p>连接游戏服务后即可进入联机大厅。</p>'+button('reconnect','重新连接','',true));
+    notice(e instanceof TypeError?'无法连接联机服务':e.message);
+  }
+}
+await connect();

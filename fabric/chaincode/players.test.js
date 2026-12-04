@@ -73,7 +73,7 @@ test('derives the signing domain on channels initialized before player registrat
   const meta = JSON.parse(metaEntry.value);
   delete meta.playerDomain;
   metaEntry.value = Buffer.from(JSON.stringify(meta));
-  assert.deepEqual(await db.invoke('A', 'GetPlayerDomain'), {domain});
+  assert.deepEqual(await db.invoke('A', 'GetPlayerDomain'), {domain,courseIds:['rainport','quarry','alpine'],physicsVersion:7});
   await submit(await sign(alice, 1, 'register'));
   assert.equal(JSON.parse(db.state.get('meta').value).playerDomain, domain);
 });

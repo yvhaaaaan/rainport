@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {newRun} from './physics.mjs';
 import {enableControls,receiveControls,advanceRun,raceFrame,makePrediction} from './driver-sync.mjs';
 
-const referee=newRun(0,'ff01','测试',[0,0,0,0],[1,4,5]);
+const referee=newRun(0,'ff01','测试',[0,0,0,0],[1,4,5],4);
 enableControls(referee);
 const client=makePrediction(raceFrame(referee),0,0);
-const reference=newRun(0,'ff01','测试',[0,0,0,0],[1,4,5]);
+const reference=newRun(0,'ff01','测试',[0,0,0,0],[1,4,5],4);
 enableControls(reference);
 const events=[[0,[1,0,0]],[1100,[1,0,1]],[1250,[1,0,0]],[2400,[0,1,0]],
   [2475,[1,0,0]],[6000,[1,0,-1]],[6200,[1,0,0]]];

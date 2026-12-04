@@ -8,9 +8,10 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "build": "node build-client.mjs",
     "deploy": "node deploy.mjs",
-    "test": "node acceptance.mjs",
-    "test:practice": "node practice-check.mjs"
+    "deploy:sepolia": "node deploy-sepolia.mjs",
+    "test": "node acceptance.mjs"
   },
   "dependencies": {
     "@openzeppelin/contracts": "5.1.0",

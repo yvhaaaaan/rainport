@@ -1,5 +1,6 @@
 import {drop, models, rarity} from './physics.mjs';
-import {rewardArt} from './reward-art.mjs';
+import {partThumbnail} from './reward-art.mjs';
+import {partStyles,partVariant} from './part-styles.mjs';
 
 // The neighbouring cards illustrate the published pool. Their sequence is repeatable
 // for a given race. Only the settled asset supplied by the caller occupies the stop.
@@ -14,8 +15,11 @@ function makeStrip(race, part, stopIndex, length) {
     seed ^= seed << 5;
     return (seed >>> 0) / 4294967296;
   }
-  return Array.from({length}, (_, i) => i === stopIndex ? part :
-    drop(race.rank, Math.floor(next() * 10000), Math.floor(next() * 12000)));
+  return Array.from({length}, (_, i) => {
+    if(i===stopIndex)return part;
+    const sample=drop(race.rank,Math.floor(next()*10000),Math.floor(next()*12000),race.courseId);
+    return sample?{...sample,previewVariant:i%3}:null;
+  });
 }
 
 function makeCard(part) {
@@ -31,7 +35,9 @@ function makeCard(part) {
   let visual;
   if (part) {
     visual = document.createElement('img');
-    visual.src = rewardArt(part.model);
+    const variant=part.previewVariant??partVariant(part.id);
+    visual.src = partThumbnail(part.model,variant);
+    type.textContent+=' · '+partStyles[part.model][variant];
     visual.alt = '';
     visual.draggable = false;
   } else {

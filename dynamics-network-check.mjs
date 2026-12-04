@@ -10,7 +10,7 @@ if(process.argv[2]==='--replay'){
  assert(files.length,'没有可核对的赛事轨迹');
  const records=files.map(file=>{
   const {summary,replay}=JSON.parse(fs.readFileSync(path.join(directory,file),'utf8'));
-  const r=newRun(0,summary.id,summary.driver,summary.config,summary.spec,replay.physicsVersion??3);
+  const r=newRun(0,summary.id,summary.driver,summary.config,summary.spec,replay.physicsVersion??3,replay.carType,replay.courseId);
   let cursor=0;
   while(!r.done&&r.t<240){
    while(cursor<replay.inputs.length&&replay.inputs[cursor][0]<=r.t+1e-6)r.keys=replay.inputs[cursor++].slice(1);

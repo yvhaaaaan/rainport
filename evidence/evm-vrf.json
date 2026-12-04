@@ -1,0 +1,96 @@
+{
+  "network": "isolated Ganache 31337",
+  "randomSource": "本地协调器固定输入，验证 VRF 请求和回调协议",
+  "checks": [
+    "成绩确认后才可请求；订阅未授权时保留成绩，修复订阅后可重试",
+    "每场每人唯一请求；重复提交保持待回调，只有部署时绑定的协调器有权回传",
+    "交叉顺序回传、随机数为零和重复回调均可处理；第三方可继续同一笔领奖，传奇和未掉落都只结算一次"
+  ],
+  "receipts": {
+    "LocalVRFCoordinator": {
+      "hash": "0x59f17d48711ba48dc5c81230563456cbf21ed4161df3a0448e9c9b8eef377898",
+      "block": 1
+    },
+    "RainportVRF": {
+      "hash": "0xf5e90af96ac268502ed2faea75f2b725720255c96f51c94269d762501a90eda3",
+      "block": 2
+    },
+    "Credits": {
+      "hash": "0x39fc7870c55bfaa856e530bed2ebb9c6cfe2a10d4101b9169c1b38340b1f6911",
+      "block": 3
+    },
+    "Archive": {
+      "hash": "0x78f226f220c08361ab9b1640e13163c9b3e068d54d8f26a66b6128f8920975c7",
+      "block": 4
+    },
+    "bind": {
+      "hash": "0xb2a7e5fa07c6b778c982d7e69b489b3a63d5117034aaf1f5a7b46d52ae021550",
+      "block": 5
+    },
+    "grid-1": {
+      "hash": "0x126a802aa5847bd7bcec01b60db7966189383176a984ed3e1b2462df2e843e56",
+      "block": 6
+    },
+    "confirmed-1": {
+      "hash": "0x4b93bc1984e8a437c72e1a27feba3a6230be7210fa16ed6157a8c6ba1bc66d5f",
+      "block": 7
+    },
+    "grid-8": {
+      "hash": "0x6cb56b951cbbcb77175c64aab864171c68ecd46f1a8cd6f9ed4d49048cb4bb17",
+      "block": 8
+    },
+    "confirmed-8": {
+      "hash": "0xbe9f124f25f5aa50e9939cd4491ccc3204e3e28db07f640ae9833edc1b6edb97",
+      "block": 9
+    },
+    "addConsumer": {
+      "hash": "0xb8e4931bc124c4ab370aea7eac93ceb3a448587d4d260fc4726d40aba893a3d1",
+      "block": 10
+    },
+    "request-A": {
+      "hash": "0xa99ae5b0bae0aba80b8cc47fc8c62a77e3d8afe06a2f280734c71cb88c44d68d",
+      "block": 11
+    },
+    "request-B": {
+      "hash": "0x8f864118412a39edcc3fee1408125fb85246b69674c6e5d584bed0c5008d7537",
+      "block": 12
+    },
+    "repeat-pending": {
+      "hash": "0x9d1dcef61d5486d476ae9cc42637f2d5dfaea250bcfa3d014c03a2919c4397d2",
+      "block": 13
+    },
+    "reply-B": {
+      "hash": "0xfeddff500798cb6e78a316e44a1db74e58b0458b0a5d4b9811a04c6fafce9822",
+      "block": 14
+    },
+    "reply-A": {
+      "hash": "0xc3fa2cd0741d68a3de977f3ad90fedb975a34375ea6898e4e605c97a2ef88b95",
+      "block": 15
+    },
+    "duplicate-callback": {
+      "hash": "0x82fe3af3e49aff26cddc0c500d85e51729d4e823cd9155e6726f3e422a30aa21",
+      "block": 16
+    },
+    "final-A": {
+      "hash": "0x1731d5be64a624442d111d413dbbbabe1cf07ded179155f9c08ff1af29c91b17",
+      "block": 17
+    },
+    "final-B": {
+      "hash": "0xd60d7c6dfc6574cce3a4446d170a1c265c1b1cd708235b3583f7b1c339c86396",
+      "block": 18
+    },
+    "repeat-final-A": {
+      "hash": "0x7230868808b5a5510caaf2516ddd58c1b2d82276e99453b25232114c1bd90ec4",
+      "block": 19
+    },
+    "repeat-final-B": {
+      "hash": "0xd1ab1d8d024db39470bba7f0750b6b88f2bfb547baba6ad03919d828d86caa96",
+      "block": 20
+    }
+  },
+  "addresses": {
+    "archive": "0x254dffcd3277C0b1660F6d42EFbB754edaBAbC2B",
+    "adapter": "0x5b1869D9A4C187F2EAa108f3062412ecf0526b24",
+    "localCoordinator": "0xe78A0F7E598Cc8b0Bb87894B0F60dD2a88d6a8Ab"
+  }
+}

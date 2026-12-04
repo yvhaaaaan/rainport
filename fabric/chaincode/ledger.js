@@ -95,13 +95,13 @@ class Ledger {
     this.save(balanceKey(to), (await this.balance(to)) + amount);
   }
 
-  async issue(owner, model, edition, origin = null, originRank = 0) {
+  async issue(owner, model, edition, origin = null, originRank = 0, originCourseId) {
     const meta = await this.meta();
     const id = ++meta.tokenCount;
     this.save('meta', meta);
     this.save(assetKey(id), {
       id, owner, model, edition, key: model * 4 + edition, mount: 0, lock: 0,
-      parts: [0, 0, 0], origin, first: owner, originRank, busy: 0
+      parts: [0, 0, 0], origin, first: owner, originRank, ...(originCourseId ? {originCourseId} : {}), busy: 0
     });
     return id;
   }

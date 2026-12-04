@@ -6,13 +6,15 @@ export function digest(value) {
     ? Object.fromEntries(Object.keys(v).sort().map(key => [key,v[key]])) : v);
   return sha256(bytes.encode(json));
 }
-export function matchesPlayerInputs(log, automatic, received, sent) {
+export function matchesPlayerInputs(log, automatic, received, sent, version) {
   if (!Array.isArray(log) || !Array.isArray(automatic)) return false;
+  const width = version === undefined ? (log[0]?.length ?? 5) : version >= 5 ? 6 : 5;
+  if (width !== 5 && width !== 6) return false;
   const releases=new Set(automatic);
   if (releases.size!==automatic.length || automatic.some(n=>!Number.isInteger(n) || n<1 || n>log.length)) return false;
   const manual=[];
   for(const [i,event] of log.entries()) {
-    if (!Array.isArray(event)||event.length!==5||event[0]!==i+1) return false;
+    if (!Array.isArray(event)||event.length!==width||event[0]!==i+1) return false;
     if (releases.has(event[0])) {
       if (event.slice(2).some(v=>v!==0)) return false;
     } else manual.push(event);
@@ -21,7 +23,7 @@ export function matchesPlayerInputs(log, automatic, received, sent) {
   return sent.every(([seq,...keys])=>{
     const recorded=manual[seq-1];
     // Inputs sent just after crossing the finish line may be discarded.
-    return recorded ? keys.every((v,i)=>v===recorded[i+2]) : seq>received;
+    return recorded ? keys.length===width-2 && keys.every((v,i)=>v===recorded[i+2]) : seq>received;
   });
 }
 export async function reviewDuel(duel, drivers) {
@@ -49,6 +51,8 @@ export async function reviewDuel(duel, drivers) {
   finally { URL.revokeObjectURL(url); }
   if (!Array.isArray(results) || results.length !== roster.length || results.some((r,i) => r.id !== roster[i]))
     throw Error('验证程序返回的赛果与参赛名单不符');
+  if(manifest.physicsVersion>=7 && results.some(r=>r.courseId!==manifest.courseId))
+    throw Error('验证程序返回的赛道与链上发车清单不符');
   const differences = results.filter(r => {
     const live = drivers.find(d => d.id === r.id);
     return !live || live.totalMs !== r.totalMs || live.rank !== r.rank || (live.dnfStep??null)!==(r.dnfStep??null);

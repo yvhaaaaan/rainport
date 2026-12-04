@@ -1,0 +1,138 @@
+{
+  "chainId": 31337,
+  "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+  "checks": [
+    {
+      "check": "独立 CLI 通过 RPC 验证 500 CR 整车付款、手续费、卖家净额与四个 ERC-721 过户",
+      "proof": {
+        "chainId": "31337",
+        "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+        "credits": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+        "treasury": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+        "transaction": "0xa5d99228332f44cb982a231d41b135c7f06e1eecffb59198ba678c7b723046a3",
+        "block": 46,
+        "blockHash": "0x1e8c09dbe309fd47f690c4a5e6ebf4deeccecfe37456272bde5e8e60958b2d27",
+        "status": 1,
+        "order": "7",
+        "kind": "整车",
+        "seller": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "buyer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "price": "500",
+        "fee": "10",
+        "sellerNet": "490",
+        "assetIds": [
+          "1",
+          "2",
+          "7",
+          "4"
+        ],
+        "payments": [
+          {
+            "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "amount": "490"
+          },
+          {
+            "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "to": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "amount": "10"
+          }
+        ],
+        "escrow": null
+      }
+    },
+    {
+      "check": "新求购跨价成交，验证同笔托管和 17 CR 差额退款",
+      "proof": {
+        "chainId": "31337",
+        "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+        "credits": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+        "treasury": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+        "transaction": "0x791075e3cbea83c123e0d4ea36a9fe35e0d20466e275c50099554c6fd92d4c2e",
+        "block": 47,
+        "blockHash": "0x80de1eaedcb312c295c4bd4b96e771a3894f90489333396bb4dfaec55c67c815",
+        "status": 1,
+        "order": "1",
+        "kind": "同款",
+        "seller": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "buyer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "price": "58",
+        "fee": "1",
+        "sellerNet": "57",
+        "assetIds": [
+          "14"
+        ],
+        "payments": [
+          {
+            "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "to": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+            "amount": "75"
+          },
+          {
+            "from": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+            "to": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+            "amount": "57"
+          },
+          {
+            "from": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+            "to": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "amount": "1"
+          },
+          {
+            "from": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+            "to": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "amount": "17"
+          }
+        ],
+        "escrow": {
+          "bid": "8",
+          "deposit": "75",
+          "refunded": "17",
+          "depositTransaction": "0x791075e3cbea83c123e0d4ea36a9fe35e0d20466e275c50099554c6fd92d4c2e",
+          "depositBlock": 47
+        }
+      }
+    },
+    {
+      "check": "按已挂求购价出售，查回原托管回执与实际付款",
+      "proof": {
+        "chainId": "31337",
+        "archive": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+        "credits": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+        "treasury": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+        "transaction": "0x5503cbf463ab1450d65a574aaf104c6539725fb0168930cfbb9554d05c1130bf",
+        "block": 48,
+        "blockHash": "0x9e6dfb4a2f50b18a1984b70686324be9f343733be9878fcdeeb58f116524db69",
+        "status": 1,
+        "order": "9",
+        "kind": "同款",
+        "seller": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "buyer": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+        "price": "46",
+        "fee": "0",
+        "sellerNet": "46",
+        "assetIds": [
+          "14"
+        ],
+        "payments": [
+          {
+            "from": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+            "to": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "amount": "46"
+          }
+        ],
+        "escrow": {
+          "bid": "6",
+          "deposit": "46",
+          "refunded": "0",
+          "depositTransaction": "0x7745728040dd7e36f83fe5305aedd33078cf50c18081aa512e74c117ade06d33",
+          "depositBlock": 44
+        }
+      }
+    },
+    {
+      "check": "可验前次成交，拒绝错误网络、错误市场和回退交易",
+      "revertedHash": "0xd8f08de22e9a16b310fe0cd287ba211a54a40a7921dc28d7d31b1badd7070513"
+    }
+  ]
+}

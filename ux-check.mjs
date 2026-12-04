@@ -22,7 +22,7 @@ const jsSource=fs.readFileSync(path.join(source,'client.mjs'),'utf8');
 const renderAnchor=/([\w$]+)\.uniforms\.viewer\.value=([\w$]+)\.d,\1\.uniforms\.lane\.value=[^;]*?\1\.uniforms\.heading\.value=[\w$]+/g;
 assert.equal(Array.from(jsSource.matchAll(renderAnchor)).length,1,'3D renderer observation point');
 const client=jsSource.replace(renderAnchor,(match,road,run)=>match+',window.drivingProbe.frame('+run+')');
-for(const file of ['index.html','style.css','Archive.sol','server.mjs','driver-sync.mjs','physics.mjs','racer-profiles.mjs','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp']){
+for(const file of ['index.html','style.css','Archive.sol','server.mjs','driver-sync.mjs','physics.mjs','car-types.mjs','racer-profiles.mjs','course-racer-profiles.mjs','courses.mjs','art.mjs','gt27-studio.jpg','gt27-workshop.jpg','rainport-cover.webp','quarry-cover.webp','alpine-cover.webp']){
  fs.copyFileSync(path.join(source,file),path.join(site,file));
 }
 for(const entry of fs.readdirSync(source))if(entry.endsWith('.mjs')&&entry!=='client.mjs'&&!fs.existsSync(path.join(site,entry)))fs.copyFileSync(path.join(source,entry),path.join(site,entry));

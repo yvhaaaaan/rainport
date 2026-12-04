@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {CURRENT_PHYSICS_VERSION} from '../physics.mjs';
+import {courseById} from '../courses.mjs';
 
 // Start an isolated, initialized Fabric node and its web server, then point
 // RAINPORT_UI_URL at that server. Each run registers two new test identities.
@@ -91,7 +93,9 @@ async function browser(exe) {
   const text = css => js('document.querySelector('+JSON.stringify(css)+')?.innerText');
   const accelerator = pressed => send('Input.dispatchKeyEvent',{type:pressed?'keyDown':'keyUp',
     key:'w',code:'KeyW',windowsVirtualKeyCode:87});
-  Object.assign(client, {send,js,element,selector,click,fill,text,accelerator});
+  const nitro = pressed => send('Input.dispatchKeyEvent',{type:pressed?'keyDown':'keyUp',
+    key:'Shift',code:'ShiftLeft',windowsVirtualKeyCode:16,location:1});
+  Object.assign(client, {send,js,element,selector,click,fill,text,accelerator,nitro});
   await send('Page.enable');
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   // Observe the same public room, inventory and receipt responses that the UI
@@ -129,10 +133,24 @@ async function register(client, alias) {
 
 async function openRoom(drivers, quick) {
   const count = drivers.length, [host] = drivers;
+  const course=courseById(quick?'alpine':'quarry');
+  const carTypes = drivers.map((_, i)=>['classic','prototype','gt','rally'][i]);
+  for (const [i, client] of drivers.entries()) {
+    // An invited driver can join from a different selection. Quick match
+    // requires choosing the same course and capacity on every browser.
+    const route='input[name="course"][value="'+(!quick&&i?'rainport':course.id)+'"]';
+    await client.element(route);
+    await client.js('document.querySelector('+JSON.stringify(route)+').click()');
+    const selector='input[name="duel-type"][value="'+carTypes[i]+'"]';
+    await client.element(selector);
+    await client.js('document.querySelector('+JSON.stringify(selector)+').click()');
+    await wait(()=>client.js('document.querySelector('+JSON.stringify(selector)+').checked'),'车型选中');
+  }
   await host.fill('#capacity',String(count));
   await host.click(quick ? 'match' : 'create');
   await host.element('#room-code');
   const code = await host.text('#room-code');
+  assert((await host.text('#duel')).includes(course.name));
   for (let n=1; n<count; n++) {
     const next = drivers[n];
     if (quick) await next.fill('#capacity',String(count));
@@ -151,6 +169,11 @@ async function openRoom(drivers, quick) {
     assert.equal(frame.code,code);
     assert.equal(frame.capacity,count);
     assert.equal(frame.members.length,count);
+    assert.equal(frame.manifest.physicsVersion,CURRENT_PHYSICS_VERSION);
+    assert.equal(frame.manifest.courseId,course.id);
+    assert.equal(await c.text('#race-course'),course.name);
+    assert.deepEqual(frame.manifest.players.map(p=>p.carType),carTypes);
+    assert.deepEqual(frame.drivers.map(d=>d.carType),carTypes);
     assert.equal(frame.bots.length,8-count);
     assert.equal(await c.js("document.querySelectorAll('#peer-position .peer-line').length"),count-1);
     assert.equal(await c.js("document.querySelectorAll('.human-dot').length"),count-1);
@@ -197,6 +220,11 @@ async function finishRace(drivers,{quick=false,solo=false,refuseLast=false}={}) 
   await openRoom(drivers,quick);
   await Promise.all(drivers.map(c=>c.accelerator(true)));
   await Promise.all(drivers.map(c=>wait(()=>c.js('observed.frame.drivers?.every(d=>d.d>10)'), 'all cars moving')));
+  await Promise.all(drivers.map(c=>c.nitro(true)));
+  await Promise.all(drivers.map(c=>wait(()=>c.js(
+    "document.querySelector('#nitro-charge')?.value<4950 && document.querySelector('.raceview')?.classList.contains('is-boosting')"),
+    'Shift activates the driver’s displayed nitro reserve')));
+  await Promise.all(drivers.filter((_,i)=>!refuseLast || i!==0).map(c=>c.nitro(false)));
   await Promise.all(drivers.map(c=>wait(()=>c.js(
     "Array.from(document.querySelectorAll('#peer-position b')).every(el=>/P\\d+ · [1-9]\\d* m/.test(el.textContent))"), 'each opponent position rendered')));
   const raceId=await drivers[0].js('observed.frame.id');
@@ -211,6 +239,7 @@ async function finishRace(drivers,{quick=false,solo=false,refuseLast=false}={}) 
       await pause(8000);
     } finally { await reconnecting.send('Network.emulateNetworkConditions',{...network,offline:false}); }
     await wait(()=>reconnecting.js('observed.frame.automaticCount>0 && observed.frame.received>'+previous), 'held throttle resumed after reconnect');
+    await reconnecting.nitro(false);
   }
   if(solo){
     for(const c of drivers.slice(1)){
@@ -263,6 +292,7 @@ async function finishRace(drivers,{quick=false,solo=false,refuseLast=false}={}) 
   assert.equal(state.results.length,count);
   assert.equal(state.results.filter(r=>r.rank!==null).length,finishers.length);
   assert(state.logs.every(log=>log.some(([,step,gas])=>Number.isInteger(step)&&gas===1)));
+  assert(state.logs.every(log=>log.every(row=>row.length===6) && log.some(row=>row[5]===1)));
   const confirmed=state.confirmations.filter(Boolean);
   assert.equal(new Set(confirmed.map(p=>p.envelope.id)).size,claimants.length);
   assert(confirmed.every(p=>p.resultHash===state.resultHash));

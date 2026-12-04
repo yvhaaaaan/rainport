@@ -1,0 +1,110 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {ethers} from 'ethers';
+import {build} from 'esbuild';
+import {runInputs} from './evm-rules.mjs';
+import {CURRENT_PHYSICS_VERSION,drop} from './physics.mjs';
+import {courseById} from './courses.mjs';
+
+export const digestJSON=value=>ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(value)));
+export const evidenceABI=[
+  'function race(bytes32,address) view returns(tuple(uint8 stage,uint8 rank,uint16 odds,uint16 pool,uint totalMs,uint prize,uint startTime,uint256[4] config,bytes32 configHash,bytes32 summary,bytes32 replay,address rng))',
+  'function raceRules(bytes32) view returns(bytes32)',
+  'function rewardRandomness(bytes32,address) view returns(address sourceAddress,uint256 requestId,bool ready,uint256 word)',
+  'function asset(uint256) view returns(tuple(uint8 model,uint8 edition,uint mount,uint lockId,uint256[3] parts,bytes32 origin,address first,uint8 originRank))',
+];
+export async function readRaceRules(contract,id,address){
+  const key=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['bytes32','address'],[id,address]));
+  try {return await contract.raceRules(key);}
+  catch(e){if(e.code==='CALL_EXCEPTION'&&e.data==='0x') return null;throw e;}
+}
+let compiled;
+export function compiledRules(){
+  if(!compiled) compiled=build({entryPoints:[fileURLToPath(new URL('./evm-rules.mjs',import.meta.url))],
+    bundle:true,write:false,format:'esm',target:'es2020',charset:'utf8',minify:true,legalComments:'none'})
+    .then(result=>{const source=Buffer.from(result.outputFiles[0].contents);return {source,hash:ethers.keccak256(source)};})
+    .catch(error=>{compiled=null;throw error;});
+  return compiled;
+}
+export function newRules(carType,courseId,hash){
+  return {format:'rainport-solo-v1',physicsVersion:CURRENT_PHYSICS_VERSION,carType,courseId,verifier:hash};
+}
+const hashPattern=/^0x[0-9a-f]{64}$/;
+function locations(dir){return [...new Set([path.join(dir,'proof-archive'),process.env.RAINPORT_PROOF_BACKUP].filter(Boolean).map(v=>path.resolve(v)))];}
+export function saveContent(dir,buffer,extension){
+  const hash=ethers.keccak256(buffer);
+  for(const location of locations(dir)){
+    fs.mkdirSync(location,{recursive:true});
+    const target=path.join(location,hash+extension);
+    if(fs.existsSync(target)&&ethers.keccak256(fs.readFileSync(target))===hash)continue;
+    const next=target+'.'+randomUUID()+'.next';
+    try{fs.writeFileSync(next,buffer);fs.renameSync(next,target);}finally{fs.rmSync(next,{force:true});}
+  }
+  return hash;
+}
+export function loadContent(dir,hash,extension){
+  if(!hashPattern.test(hash))throw Error('内容摘要无效');
+  for(const location of locations(dir)){
+    const file=path.join(location,hash+extension);
+    if(fs.existsSync(file)){const bytes=fs.readFileSync(file);if(ethers.keccak256(bytes)===hash)return bytes;}
+  }
+  throw Error('本机和配置的备份目录均缺少通过摘要校验的文件 '+hash);
+}
+export function archiveResult(dir,summary,replay){
+  saveContent(dir,Buffer.from(JSON.stringify(summary)),'.json');
+  saveContent(dir,Buffer.from(JSON.stringify(replay)),'.json');
+}
+export function restoreResult(dir,grid){
+  return {summary:JSON.parse(loadContent(dir,grid.summary,'.json')),replay:JSON.parse(loadContent(dir,grid.replay,'.json'))};
+}
+
+export async function verifyProof({archive,chainId,summary,replay},provider,trustedArchive,trustedChainId){
+  const network=await provider.getNetwork();
+  if(Number(network.chainId)!==Number(trustedChainId)||Number(chainId)!==Number(trustedChainId)||
+     ethers.getAddress(archive)!==ethers.getAddress(trustedArchive))throw Error('核验网络或合约地址不匹配');
+  const contract=new ethers.Contract(trustedArchive,evidenceABI,provider);
+  const g=await contract.race(summary.id,summary.address);
+  if(![2,3].includes(Number(g.stage))||digestJSON(summary)!==g.summary||digestJSON(replay)!==g.replay)
+    throw Error('赛事状态或链上成绩、回放摘要不符');
+  const config=g.config.map(Number);
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256[4]','uint16','uint16'],[config,g.odds,g.pool]));
+  if(!eq(config,summary.config)||!eq(config,replay.config)||cfg!==g.configHash||
+     summary.odds!==Number(g.odds)||summary.pool!==Number(g.pool)||
+     (replay.physicsVersion>=7&&(courseById(replay.courseId).poolVersion!==summary.pool||replay.courseId!==summary.courseId)))
+    throw Error('配置或奖池与发车记录不符');
+  const spec=config[0]?await Promise.all(config.slice(1).map(async id=>Number((await contract.asset(id)).model))):[1,3,5];
+  if(!eq(spec,summary.spec))throw Error('驾驶参数与部件链上型号不一致');
+  const commitment=await readRaceRules(contract,summary.id,summary.address);
+  const locked=Boolean(commitment&&commitment!==ethers.ZeroHash);
+  if(locked){
+    const rules=replay.rules;
+    if(!rules||digestJSON(rules)!==commitment||rules.format!=='rainport-solo-v1'||
+       rules.physicsVersion!==replay.physicsVersion||rules.carType!==replay.carType||rules.carType!==summary.carType||
+       rules.courseId!==replay.courseId||rules.verifier!==(await compiledRules()).hash)
+      throw Error('发车时锁定的规则或验证程序不一致，请使用对应版本的核验工具');
+  }
+  const result=runInputs(summary,replay);
+  if(result.totalMs!==Number(g.totalMs)||result.rank!==Number(g.rank))throw Error('链上名次或用时与独立复算不一致');
+  let randomness=null;
+  if(locked){
+    const draw=await contract.rewardRandomness(summary.id,summary.address);
+    if(draw.sourceAddress!==g.rng)throw Error('随机源与发车记录不一致');
+    randomness={source:draw.sourceAddress,requestId:String(draw.requestId),ready:draw.ready};
+    if(Number(g.stage)===3){
+      if(!draw.ready||!draw.requestId)throw Error('已领奖的比赛缺少随机数');
+      const roll=Number(draw.word%10000n),pick=Number(draw.word/10000n%12n);
+      const expected=drop(result.rank,roll,pick,summary.courseId);
+      if(Boolean(expected)!==Boolean(g.prize))throw Error('掉落结果与公开概率不一致');
+      if(expected){
+        const a=await contract.asset(g.prize);
+        if(Number(a.model)!==expected.model||Number(a.edition)!==expected.edition||a.origin!==summary.id||
+            a.first.toLowerCase()!==summary.address.toLowerCase()||Number(a.originRank)!==result.rank)throw Error('奖品型号、稀有度或来源与随机结果不一致');
+      }
+      Object.assign(randomness,{word:String(draw.word),roll,model:expected?.model??null,edition:expected?.edition??null});
+    }
+  }
+  return {...result,rulesLocked:locked,replayHash:g.replay,summaryHash:g.summary,prize:Number(g.prize),settled:Number(g.stage)===3,randomness};
+}

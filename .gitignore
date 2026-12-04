@@ -1,6 +1,9 @@
 # Local installation, saves, and portable builds
 /node_modules/
 /data/
+/data-public-evm/
+/.evm-deploy/
+/.evm-classroom/
 /data-fabric/
 /runtime/
 /.starting-*/

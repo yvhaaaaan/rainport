@@ -1,0 +1,86 @@
+{
+  "chainId": 31337,
+  "network": "隔离 Ganache，外部 RPC 只读客户端",
+  "seller": "0xe00EeBE90A4c830DEBf388077393231D7003dC32",
+  "buyer": "0x4b06f53c3B12d82DC1aCC735Fe310692F60de43f",
+  "race": "0x1ad98986889d7df03a750a29ac8cd5b359406e61f27849bcbf803c9f2e4c295c",
+  "asset": 19,
+  "car": {
+    "ids": [
+      1,
+      2,
+      7,
+      4
+    ],
+    "order": 8,
+    "balanceDelta": {
+      "buyer": -500,
+      "seller": 490,
+      "fee": 10
+    }
+  },
+  "receipts": {
+    "list": {
+      "hash": "0x8a184b6b892b7f925f72f625b889e81912e98198b679ec5a6d4c8b69a9f101e8",
+      "from": "0xe00eebe90a4c830debf388077393231d7003dc32",
+      "block": 51
+    },
+    "approve": {
+      "hash": "0x0b44ce8a594e1a53742a7de1f1ae99ae6ece051d742af0a8dc208e82379647a0",
+      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
+      "block": 52
+    },
+    "buy": {
+      "hash": "0x209c62175a90f05775f7537ff3bd064213b10b7d1eaf5a3b5079af5cdd319ee4",
+      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
+      "block": 53
+    },
+    "listCar": {
+      "hash": "0x881cfb81ca12420002e387931d1e671975df76bf12f470a96f25ac59c6c9eae3",
+      "from": "0xe00eebe90a4c830debf388077393231d7003dc32",
+      "block": 64
+    },
+    "carApproval": {
+      "hash": "0xd154c82659c2573ce65406218b254be850830af6b5f0880a8ace6e401e24c6c9",
+      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
+      "block": 66
+    },
+    "buyCar": {
+      "hash": "0xd7b721f658e83cf66c29b52bc73214f0969cc371ae654499fbc6aff6787750ff",
+      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
+      "block": 67
+    }
+  },
+  "browserChecks": [
+    "Chrome 注入 EIP-1193 接口，连接独立地址并读取钱包",
+    "钱包拒绝签名后授权额度保持 3 CR",
+    "再次签署后回执确认，CR 授权实际归零，刷新后可见"
+  ],
+  "funding": {
+    "recipient": "0xe132A674FFd4fdFC485D3296A62fB222a274f917",
+    "from": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+    "ether": "0.05",
+    "CR": "500",
+    "transfers": [
+      {
+        "hash": "0xd7a9225fd2ffb0fbbde87ccd31b3f69811021442c198877ed1e431064b0ac76c",
+        "block": 68
+      },
+      {
+        "hash": "0x8b347715421756df27d2e950be7f81028d2400662a6ff6a845e5b6707409e435",
+        "block": 69
+      }
+    ],
+    "repeatTransfers": 0,
+    "externalRpcRejected": true
+  },
+  "checks": [
+    "登录签名绑定站点、地址且只可使用一次",
+    "独立 31337 网络在钱包广播前被区块指纹拦截",
+    "服务端拒绝替个人钱包发订单",
+    "拒签后余额与资产归属保持一致",
+    "直接钱包交易和 CR 授权、手续费、回执核对",
+    "两个独立钱包成交 500 CR 整车，四件过户且保留装配状态",
+    "外部 RPC 服务使用同一账本且禁用演示账户代签"
+  ]
+}

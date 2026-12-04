@@ -1,53 +1,63 @@
-import {L,CUT,curve,botD,botX} from './physics.mjs';
+import {botD,botX} from './physics.mjs';
+import {courseById} from './courses.mjs';
+import {alignmentFor} from './course-alignment.mjs';
+import {inlandCanvasBackdrop,inlandCanvasObjects} from './upland-canvas.mjs';
+import {drawHarborBackdrop,drawHarborObjects,drawCourseLights} from './canvas-scenery.mjs';
 import {createTrackScene} from './track-scene.mjs';
-import {carAppearance} from './car-appearance.mjs';
+import {carAppearance,opponentAppearance,fleetAppearance} from './car-appearance.mjs';
 import {compatibleRearCar} from './car-preview.mjs';
 function fallbackPaint(canvas,r,ghost,attract=false){
  const ctx=canvas.getContext('2d'),w=900,h=450;
  if(canvas.width!==w){canvas.width=w;canvas.height=h}
  const d=r?.d||0,x=r?.x||0,t=r?.t||0,hz=162;
- const grad=(y1,y2,a,b)=>{const g=ctx.createLinearGradient(0,y1,0,y2);g.addColorStop(0,a);g.addColorStop(1,b);return g};
  const poly=(pts,color)=>{ctx.fillStyle=color;ctx.beginPath();pts.forEach(([u,v],i)=>i?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.closePath();ctx.fill()};
  const line=(pts,color,size)=>{ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();pts.forEach(([u,v],i)=>i?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.stroke()};
- ctx.fillStyle=grad(0,hz,'#10202e','#537682');ctx.fillRect(0,0,w,hz+2);
- const moon=ctx.createRadialGradient(705,66,0,705,66,37);moon.addColorStop(0,'#ffe6b8');moon.addColorStop(.21,'#e4cdb2');moon.addColorStop(.24,'#b4c6bf80');moon.addColorStop(1,'#b4c6bf00');ctx.fillStyle=moon;ctx.fillRect(665,25,80,82);
  const hash=i=>{const n=Math.sin(i*127.1+33.79)*43758.5453;return n-Math.floor(n)};
- const coast=Math.min(1,Math.max(0,(d-CUT+150)/300));
- for(let j=0;j<52;j++){const bx=j*19-12,hh=(7+hash(j)*35)*(bx>450?1-coast:1);if(hh<3)continue;ctx.fillStyle=j%2?'#2a434d':'#304c56';ctx.fillRect(bx,hz-hh,12+hash(j+3)*17,hh);for(let l=0;l<4;l++){ctx.fillStyle=l%3?'#bbac7e':'#86b3af';if(5+Math.floor(l/2)*7<hh)ctx.fillRect(bx+3+(l%2)*6,hz-hh+5+Math.floor(l/2)*7,2,2)}}
- for(const [cx,s] of [[74,1.3],[207,.84],[650,.65],[812,1.05]]){
-  ctx.save();ctx.globalAlpha=cx>450?1-coast:1;
-  const yy=hz-65*s;line([[cx-14*s,hz],[cx,yy],[cx+16*s,hz]],'#203941',6*s);
-  line([[cx-30*s,yy+10*s],[cx-29*s,yy],[cx+53*s,yy-17*s],[cx+68*s,yy-9*s],[cx-30*s,yy+10*s]],'#1d333c',3*s);
-  for(let j=0;j<6;j++)line([[cx+(-22+j*13)*s,yy+(7-j*2.2)*s],[cx+(-15+j*13)*s,yy+(-2-j*2.2)*s]],'#1f3942',1.7*s);
-  line([[cx+48*s,yy-9*s],[cx+48*s,yy+25*s]],'#273f45',1.5*s);ctx.fillStyle='#f9ad61';ctx.fillRect(cx-2,yy-5,3,3);ctx.restore()
+ const course=courseById(r?.courseId),harbor=course.id==='rainport',alpine=course.id==='alpine';
+ canvas.dataset.courseId=course.id;
+ const station=alignmentFor(course.id),origin=station(d),look=station(d+9),sample={};
+ const heading=Math.atan2(look.x-origin.x,origin.z-look.z),co=Math.cos(heading),si=Math.sin(heading);
+ const grade=(look.y-origin.y)/9;
+ function project(z){
+   if(attract){const s=1/(1+z/26);return {x:w*.5-Math.max(0,1-s)**1.8*.52*178-x*384*s,y:hz+(h-hz)*s,wide:420*s+4,s};}
+   const p=station(d+Math.min(z,510),sample),dx=p.x-origin.x,dz=p.z-origin.z;
+   const ahead=dx*si-dz*co,across=dx*co+dz*si-x*6.30;
+   const s=10.5/Math.max(4.8,10.5+ahead);
+   return {x:w*.5+s*61*across,y:hz+(h-hz)*s-(p.y-origin.y-grade*ahead)*s*52,wide:420*s+.5,s};
  }
- ctx.fillStyle=grad(hz,h,'#39555c','#101c24');ctx.fillRect(0,hz,w,h-hz);
- function project(z){const s=1/(1+z/26),y=hz+(h-hz)*s;
- const bend=attract?-.52:curve(d+z*.62);return {x:w*.5+(1-s)**1.8*bend*178-x*384*s,y,wide:420*s+4,s}}
- if(coast>0){
-  ctx.save();ctx.globalAlpha=coast;
-  ctx.fillStyle=grad(hz,h,'#506c73','#1a3541');ctx.fillRect(w*.52,hz,w*.48,h-hz);
-  for(let i=0;i<46;i++){const yy=hz+hash(i+3)**2*150,xx=470+hash(i+70)*410;line([[xx,yy],[xx+6+Math.sin(i+t)*3,yy]],'#69818a',1)}
-  const boat=696+Math.sin(t*.014)*12;
-  poly([[boat-42,hz-5],[boat+49,hz-5],[boat+38,hz],[boat-35,hz]],'#293e46');
-  ctx.fillStyle='#354d53';ctx.fillRect(boat-27,hz-14,15,10);ctx.fillStyle='#ffd4a2';ctx.fillRect(boat-24,hz-11,5,2);ctx.restore()
- }
+ if(harbor)drawHarborBackdrop(ctx,d,w,h,hz,project);
+ else inlandCanvasBackdrop(ctx,course.id,d,heading,w,h,hz,project);
+ const far=project(4200),join=project(83*5.2);
+ poly([[far.x-2,hz+1],[far.x+2,hz+1],[join.x+join.wide,join.y],[join.x-join.wide,join.y]],'#4a6067');
  for(let n=82;n>=0;n--){const z=n*5.2,a=project(z+5.2),b=project(z),strip=Math.floor((d+z)/12)%2;
   const band=(left,right,color)=>poly([[a.x+left*a.wide,a.y],[a.x+right*a.wide,a.y],[b.x+right*b.wide,b.y],[b.x+left*b.wide,b.y]],color);
-  band(-1.095,1.095,strip?'#cb713c':'#c5c6bb');band(-1,1,strip?'#34474d':'#35484d');
-  if(strip){band(-.34,-.331,'#c1c7bc');band(.331,.34,'#c1c7bc')}
+  band(-1.095,1.095,harbor?(strip?'#cb713c':'#c5c6bb'):alpine?'#979885':'#b49777');
+  band(-1,1,harbor?(strip?'#34474d':'#35484d'):alpine?(strip?'#626c6e':'#646d6d'):(strip?'#806f5d':'#837360'));
+  if(strip){if(harbor){band(-.34,-.331,'#c1c7bc');band(.331,.34,'#c1c7bc')}else band(-.010,.010,alpine?'#e4dcad':'#e0b16a')}
   band(-.96,-.95,'#abb4ac');band(.95,.96,'#abb4ac');
-  if(n%2===0){const rx=b.x+(hash(n+Math.floor(d/60))-.5)*b.wide*1.9;line([[rx,b.y],[rx+Math.max(1,b.wide*.1),b.y]],'rgba(158,184,181,.16)',Math.max(.5,b.s*1.7))}
  }
- for(let n=12;n>0;n--){const z=n*33-(d%33),q=project(z);for(const side of [-1,1]){const xx=q.x+side*q.wide*1.19,yy=q.y,ht=q.s*200;line([[xx,yy],[xx,yy-ht],[xx-side*ht*.18,yy-ht]],'#20323a',Math.max(1,4*q.s));const lamp=xx-side*ht*.18;ctx.fillStyle='#ffdda1';ctx.fillRect(lamp-ht*.048,yy-ht-1,ht*.095,Math.max(1,3*q.s));line([[xx-side*ht*.06,yy+1],[xx-side*ht*.05,yy+ht*.2]],'rgba(247,166,83,.26)',Math.max(1,3*q.s))}}
+ const wet=harbor?Math.max(0,Math.min(1,(2040-d)/360)):0,marker=Math.floor(d/12);
+ for(let i=marker+32;i>=marker&&wet>0;i--){
+  const z=i*12+hash(i+27)*8-d;if(z<0)continue;
+  const q=project(z),rx=q.x+(hash(i)-.5)*q.wide*1.8;
+  line([[rx,q.y],[rx+q.wide*.09,q.y]],'rgba(169,192,193,'+(.19*wet)+')',Math.max(.5,q.s*1.7));
+ }
+ if(harbor){drawHarborObjects(ctx,d,project);drawCourseLights(ctx,d,project);}
+ else inlandCanvasObjects(ctx,course.id,course,d,project);
  const liveryColor=appearance=>'#'+appearance.color.toString(16).padStart(6,'0');
- function car(cx,cy,size,col,alpha=1,player=false,appearance){
+ function car(cx,cy,size,col,alpha=1,player=false,appearance,nitroActive=false){
   ctx.save();ctx.translate(cx,cy);ctx.scale(size,size);ctx.globalAlpha=alpha;
   const shape=(pts,c)=>poly(pts,c);ctx.fillStyle='#06111799';ctx.beginPath();ctx.ellipse(0,4,99,12,0,0,Math.PI*2);ctx.fill();
   if(appearance&&r&&!attract){
    const rear=compatibleRearCar(appearance);
    const left=-134,top=-112,width=268,height=134;
    ctx.drawImage(rear.canvas,left,top,width,height);
+   if(nitroActive)for(const [x,y] of rear.exhaust){
+    const sx=left+x*width,sy=top+y*height;
+    const plume=ctx.createRadialGradient(sx,sy,0,sx,sy,8);
+    plume.addColorStop(0,'#e2fcff');plume.addColorStop(.37,'#48a9ff');plume.addColorStop(1,'#227bed00');
+    ctx.fillStyle=plume;ctx.fillRect(sx-8,sy-8,16,16);
+   }
    if(player&&r.keys[1]){
     ctx.shadowColor='#ff563d';ctx.shadowBlur=12;
     for(const points of rear.lights)line(points.map(([x,y])=>[left+x*width,top+y*height]),'#ff694e',2.3);
@@ -74,13 +84,16 @@ function fallbackPaint(canvas,r,ghost,attract=false){
   ctx.fillStyle='#26333a';ctx.font='bold 6px monospace';ctx.textAlign='center';ctx.fillText(appearance?.plate||'RAIN',0,-14);
   line([[0,-8],[0,-1]],'#778181',2);ctx.restore()
  }
- if(r&&!attract){const rivals=r.opponents??r.bots.map((b,i)=>{const time=Math.max(0,t-(r.rivalDelay?.[i]||0));return {d:botD(time,b),x:botX(time,b,i)}});
-  const cars=rivals.map((car,i)=>({...car,c:['#e3ab66','#9baeb4','#a85645','#768572','#b5b5a5','#9c839b','#82aaa9'][i]}));if(ghost)cars.push({...ghost,c:ghost.appearance?liveryColor(ghost.appearance):'#78e6db',g:1});
-  cars.filter(v=>v.d>d-2&&v.d-d<420).sort((a,b)=>b.d-a.d).forEach(v=>{const q=project(Math.max(0,v.d-d+8));car(q.x+q.wide*v.x*.8,q.y-8,q.s*.93,v.c,v.g?.47:1,false,v.appearance)});
+ if(r&&!attract){const rivals=r.opponents??r.bots.map((b,i)=>{const time=Math.max(0,t-(r.rivalDelay?.[i]||0));return {d:botD(time,b,course.id),x:botX(time,b,i),appearance:fleetAppearance(i,r.physicsVersion)}});
+  const colors=[0xe3ab66,0x9baeb4,0xa85645,0x768572,0xb5b5a5,0x9c839b,0x82aaa9];
+  const cars=rivals.map((driver,i)=>({...driver,c:'#'+colors[i].toString(16),appearance:opponentAppearance(driver,colors[i])}));
+  if(ghost)cars.push({...ghost,c:'#78e6db',appearance:ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType),g:1});
+  cars.filter(v=>v.d>d-2&&v.d-d<420).sort((a,b)=>b.d-a.d).forEach(v=>{const q=project(Math.max(0,v.d-d+8));car(q.x+q.wide*v.x*.8,q.y-8,q.s*.93,v.c,v.g?.47:1,false,v.appearance,v.nitroActive)});
  }
- const appearance=carAppearance(r?.config,r?.spec);
- car(attract?655:450+x*36,attract?396:415,attract?1.8:1.15,liveryColor(appearance),1,true,appearance);
- for(let i=0;i<42;i++){const yy=(hash(i+90)*h+t*(70+i%6*17))%h,xx=(hash(i+2)*w+t*42)%w;line([[xx,yy],[xx-3,yy+8]],'rgba(202,228,231,.16)',1)}
+ const appearance=carAppearance(r?.config,r?.spec,r?.carType);
+ canvas.dataset.carType=appearance.carType;
+ car(attract?655:450+x*36,attract?396:415,attract?1.8:1.15,liveryColor(appearance),1,true,appearance,r?.nitroActive);
+ for(let i=0;i<Math.ceil(42*wet);i++){const yy=(hash(i+90)*h+t*(70+i%6*17))%h,xx=(hash(i+2)*w+t*42)%w;line([[xx,yy],[xx-3,yy+8]],'rgba(202,228,231,'+(.16*wet)+')',1)}
 }
 let sceneCanvas=null,activeScene=null,removalWatcher=null;
 const fallbackCanvases=new WeakSet();

@@ -16,4 +16,8 @@
 #duel .race-actions{align-items:flex-start}
 @media(max-width:600px){#duel .race-actions{flex-direction:column;align-items:flex-end}#duel #peer-position{font-size:.67rem}}
 #duel .note{color:var(--dim);line-height:1.6} #duel .good{color:#a3ddc2} #duel .bad{color:#ffaf86}
+#duel .type-choice,#duel .nitro-gauge label{margin:0}
+#duel .nitro-gauge label{display:flex}
+#duel .type-choice input{padding:0}
+#duel .duel-part-row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
 @media(max-width:650px){#duel .entry{grid-template-columns:1fr}#duel .coast{min-height:190px}#duel .entry form{padding:20px}}

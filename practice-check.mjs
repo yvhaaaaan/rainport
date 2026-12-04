@@ -1,9 +1,18 @@
 import fs from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import * as physics from './physics.mjs';
+import * as courses from './courses.mjs';
+import * as sync from './driver-sync.mjs';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
-const PHYS=read('racer-profiles.mjs').replace('export const racerProfiles','const racerProfiles')+
- read('physics.mjs').replace(/^import .*$/m,'').replace(/^export (?=const |function )/gm,'').split('\nexport {')[0],PRACTICE=read('practice.js'),SUITE=read('scenarios.mjs').split('\nexport {')[0];
-const checks=await (async()=>{let wall=Date.now(),seed=20261120;const D=class extends Date{static now(){return wall}};const M=Object.create(Math);M.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);const data=new Map();const storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};const mk=new Function('Date','Math','localStorage',PHYS+PRACTICE+';return {api:makePractice(),pilot:botPilot}');let {api,pilot}=mk(D,M,storage);
+const dependencies={...physics,...sync,...courses},PRACTICE=read('practice.js'),SUITE=read('scenarios.mjs').split('\nexport {')[0];
+const checks=await (async()=>{
+let wall=Date.now(),seed=20261120;
+const D=class extends Date{static now(){return wall}};
+const M=Object.create(Math);
+M.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+const data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+const load=new Function(...Object.keys(dependencies),'Date','Math','localStorage',PRACTICE+';return {api:makePractice(),pilot:botPilot}');
+const mk=(...args)=>load(...Object.values(dependencies),...args);
+let {api,pilot}=mk(D,M,storage);
 const req=(w,route,b={})=>api(route,{...b,wallet:w});const state=w=>req(w,'state');
 const act=async(w,fn,args)=>{await req(w,'tx',{fn,args});return {practice:true,action:fn}};
 const race=async(w,c)=>{let r=await req(w,'start',{car:c});while(!r.done&&r.t<240){wall+=100;r=await req(w,'drive',{id:r.id,keys:pilot(r)})}return req(w,'finish',{id:r.id})};
