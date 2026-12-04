@@ -1,0 +1,20 @@
+{
+  "name": "弯道档案 · 以太坊演示",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "postCreateCommand": "npm ci --no-audit --no-fund",
+  "postStartCommand": "bash .devcontainer/start-ethereum.sh",
+  "forwardPorts": [8790],
+  "portsAttributes": {
+    "8790": {
+      "label": "弯道档案 · 以太坊演示",
+      "onAutoForward": "openBrowserOnce"
+    },
+    "8547": {
+      "label": "本地以太坊 RPC",
+      "onAutoForward": "ignore"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  }
+}

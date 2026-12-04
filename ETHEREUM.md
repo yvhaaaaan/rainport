@@ -1,5 +1,12 @@
 # 以太坊演示与独立核验
 
+## 在 GitHub Codespaces 中试玩
+
+1. 登录 GitHub，点击[启动《弯道档案》的 Codespace](https://codespaces.new/yvhaaaaan/rainport?quickstart=1)。首次启动会安装依赖、部署独立的以太坊开发链和发放测试库存。
+2. 在编辑器底部选「端口」（Ports），从 `8790 · 弯道档案` 的转发地址打开游戏。页面打开前可用终端运行 `tail -f .evm-classroom/server.log` 查看启动进度。
+3. 在「钱包」切换 A、B、C 即可验证双方成交。云端演示使用该实例内的测试钱包和链。两个人各自创建的 Codespace 具有独立存档，可在同一场课堂演示中通过屏幕共享展示完整流程。
+4. 保持 8790 端口为 **Private**。试玩结束后，在 [Codespaces 列表](https://github.com/codespaces) 停止实例，后续恢复同一 Codespace 可继续使用其存档。
+
 ## 在同学各自的钱包之间成交
 
 1. Windows 源码版安装依赖后运行 `start-ethereum.cmd`。网页端口为 8790，RPC 端口为 8547。新合约存档位于 `.evm-classroom/`。已有 8787 开发链继续使用 `data/`。

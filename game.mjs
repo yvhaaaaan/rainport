@@ -903,12 +903,13 @@ function walletView(){
  const demoSelect=state.network?.external?'':'<select id="walletselect" aria-label="'+(fabric?'切换 Fabric 身份':'切换演示钱包')+'">'+
   ((!fabric&&!['A','B','C'].includes(wallet))?'<option selected disabled>'+walletLabel(wallet)+'</option>':'')+
   ['A','B','C'].map(w=>'<option '+(w===wallet?'selected':'')+'>'+w+'</option>').join('')+'</select>';
- const connect=fabric?'':btn(personalWallet(wallet)?'重新连接钱包':'连接个人钱包',connectWallet,true);
+ const connect=fabric||state.network?.codespace?'':btn(personalWallet(wallet)?'重新连接钱包':'连接个人钱包',connectWallet,true);
  const disconnect=personalWallet(wallet)?btn('断开连接',()=>changeWallet('访客')):'';
  body.innerHTML='<div class="label">DRIVER WALLET</div><div class="toolbar"><h2>'+(fabric?'演示身份':personalWallet(wallet)?'个人钱包':wallet==='访客'?'钱包':'演示钱包')+'</h2>'+
   '<div class="actions">'+connect+disconnect+demoSelect+'</div></div>'+
   '<div class="stats">'+stat('可用余额',cash(state.balance))+stat('求购托管',cash(escrow))+stat('持有编号',mine().length)+'</div>'+
   (wallet==='访客'?'<p>连接个人钱包后可参赛、装配和交易。</p>':'<p><code>'+escape(state.address)+'</code></p>')+'<small>'+escape(ledgerInfo)+'</small>'+
+  (state.network?.codespace?'<p class="muted">GitHub 云端演示使用本实例的 A、B、C 钱包。可切换钱包演示挂牌和购买。</p>':'')+
   (state.network?.localRpcUrl?row('钱包 RPC','<code>'+escape(state.network.localRpcUrl)+'</code>'):'')+
   (personalWallet(wallet)?row('市场 CR 授权额度',escape(state.allowance)+' CR '+(BigInt(state.allowance)>0n?btn('撤销额度',()=>tx('approveCR',[0],'将市场的 CR 授权额度设为零')):'')):'')+'<h3>我的订单</h3>'+
   (myOrders.map(o=>row(kinds[o.kind]+' · '+status[o.status]+' · '+cash(o.paid||o.price),btn('订单 '+o.id,()=>details(o)))).join('')||'<p class="muted">暂无订单。</p>')+transactions;
@@ -925,6 +926,7 @@ async function openGame(){
  try{
   closeReward();
   await reload();
+  if(state.network?.codespace&&!['A','B','C'].includes(wallet)){storeWallet('A');await reload()}
   if(personalWallet(wallet)){
    const account=await visibleWallet(window.ethereum,state.network);
    if(account!==wallet){storeWallet(account);await reload()}

@@ -2,6 +2,8 @@
 
 ## 开始游玩
 
+**GitHub 云端演示**　登录 GitHub 后从 [Codespaces 启动](https://codespaces.new/yvhaaaaan/rainport?quickstart=1)。首次启动会安装依赖并部署独立的以太坊开发链。在 Codespace 底部「端口」中打开 `8790 · 弯道档案` 即可参赛、领奖和交易。[云端演示说明](ETHEREUM.md#在-github-codespaces-中试玩)
+
 **新版以太坊课堂演示**　在源码目录双击 `start-ethereum.cmd` 后打开[发车区](http://127.0.0.1:8790/)。这个入口使用独立的本地链和存档，支持个人钱包签名、可复算的比赛、链上 NFT 展签及按有效订单撮合。浏览器钱包应连接 `http://127.0.0.1:8547`，链 ID 为 `31337`。原有 8787 存档沿用当时部署的合约。[个人钱包、外部验单与 Sepolia 部署](ETHEREUM.md)
 
 **历史 Windows x64 游戏包**　完整解压 ZIP 后，双击 `start.cmd` 进入单人比赛与车库，或双击 `play-multiplayer.cmd` 进入 Fabric 联机大厅。新版以太坊课堂演示请从仓库源码启动。[历史游戏包](https://github.com/yvhaaaaan/rainport/releases/latest)

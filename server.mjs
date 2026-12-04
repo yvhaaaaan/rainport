@@ -28,6 +28,11 @@ const digest=obj=>ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(obj)));
 // Solidity's uint16 award-pool codes are part of the immutable race grid.
 const contractCourses=Object.values(COURSES).sort((a,b)=>a.poolVersion-b.poolVersion).map(c=>c.id);
 const port=Number(process.env.PORT||(ledgerName==='fabric'?8789:8787));
+const codespaceName=process.env.CODESPACE_NAME;
+const codespaceDomain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN;
+const codespaceOrigin=ledgerName==='evm'&&!remoteRpc&&process.env.CODESPACES==='true'&&
+  /^[a-z0-9-]+$/.test(codespaceName??'')&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(codespaceDomain??'')
+  ?new URL('https://'+codespaceName+'-'+port+'.'+codespaceDomain):null;
 const errorsZh={
  SignedDuelRequired:'Fabric 正式赛请从多人联机入口发车，完赛后可单独签名领奖',
  AssetListed:'此编号已有有效卖单，请先撤单',PartMounted:'部件仍装在车上，请先拆下',
@@ -139,7 +144,8 @@ async function evmLedger(listen){
  if(!genesis?.hash||!checkpoint?.hash)throw Error('无法确认节点区块，请检查 RPC');
  const network={chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
   checkpoint:{number:checkpointNumber,hash:checkpoint.hash},
-  localRpcUrl:!remoteRpc&&listen?'http://127.0.0.1:'+node.address().port:null};
+  localRpcUrl:!remoteRpc&&!codespaceOrigin&&listen?'http://127.0.0.1:'+node.address().port:null,
+  codespace:Boolean(codespaceOrigin)};
  async function asset(id){
   const [a,owner,busy]=await Promise.all([arc.asset(id),arc.ownerOf(id),arc.busyUntil(id)]);
   const origin=a.origin===ethers.ZeroHash?null:a.origin;
@@ -428,8 +434,11 @@ export async function launch({listen=true,showcase=true}={}){
    res.setHeader('X-Rainport-Ledger',ledgerName);
    const host=req.headers.host||'';
    const local=/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
-   if(!local&&host!==publicOrigin?.host)throw Error('未配置此联机地址');
-   if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)throw Error('仅接受同源操作');
+   const browserOrigin=req.headers.origin&&new URL(req.headers.origin);
+   // The Codespaces proxy can forward the original Host or rewrite it to loopback.
+   const classroom=Boolean(codespaceOrigin&&(host===codespaceOrigin.host||(local&&browserOrigin?.origin===codespaceOrigin.origin)));
+   if(!local&&!classroom&&host!==publicOrigin?.host)throw Error('未配置此联机地址');
+   if(browserOrigin&&(classroom?browserOrigin.origin!==codespaceOrigin.origin:browserOrigin.host!==host))throw Error('仅接受同源操作');
    if(req.method==='GET'){
     if(evidenceContract&&req.url.startsWith('/proof/')){
      await serveProof(req,res,{ledger,dir,records,runs,read});return;
@@ -473,7 +482,7 @@ export async function launch({listen=true,showcase=true}={}){
    let body='';for await(const buf of req){body+=buf;if(body.length>16384)throw Error('请求过长')}
    const data=JSON.parse(body);
    const bearer=(req.headers.authorization||'').replace(/^Bearer /,'');
-   const origin=publicOrigin?.origin||'http://'+host;
+   const origin=(classroom?codespaceOrigin.origin:publicOrigin?.origin)||'http://'+host;
    const answer=duelRequest?await duel.api(req.url.slice(10),data,bearer):await api(req.url.slice(5),data,bearer,origin);
    res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(answer));
   }catch(e){res.writeHead(fabricUnavailable(e)?503:400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:clean(e)}))}});
