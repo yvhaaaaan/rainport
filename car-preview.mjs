@@ -203,12 +203,12 @@ export function drawModel2d(ctx, model, camera, appearance, width, height) {
   ctx.globalAlpha=1;
   // Both liveries use their actual plate and sticker textures in the compatible view.
   model.traverseVisible(mesh=>{
-    if(mesh.name!=='GT27 rear number'&&mesh.name!=='Rally door number')return;
+    if(mesh.name!=='GT27 rear number'&&mesh.name!=='Rally door number'&&mesh.name!=='Race sticker')return;
     orientation.getNormalMatrix(mesh.matrixWorld);
     point.fromBufferAttribute(mesh.geometry.attributes.normal,0).applyMatrix3(orientation).normalize();
     if(point.dot(incident)>-.25)return;
     const image=mesh.material.map.image;
-    const [[x,y],[rightX,rightY],[downX,downY]]=[0,1,2].map(i=>{
+    const [[x,y],[rightX,rightY],[downX,downY]]=(mesh.name==='Race sticker'?[0,4,10]:[0,1,2]).map(i=>{
       point.fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld).project(camera);
       return [(1+point.x)*width/2,(1-point.y)*height/2];
     });
@@ -219,7 +219,7 @@ export function drawModel2d(ctx, model, camera, appearance, width, height) {
 }
 
 export function compatibleRearCar(appearance) {
-  const key = [appearance.carType||'gt',appearance.plate,appearance.color,...appearance.spec,...(appearance.partVariants??[])].join('/');
+  const key = [appearance.carType||'gt',appearance.plate,appearance.color,appearance.sticker??0,...appearance.spec,...(appearance.partVariants??[])].join('/');
   if (rearImages.has(key)) return rearImages.get(key);
   const car = rearModel ||= createRaceCar(THREE, {appearance, studio: true});
   car.setAppearance(appearance);
@@ -288,6 +288,7 @@ function drawPreview(canvas, appearance) {
   if (!drawn) drawModel2d(ctx, car.object, camera, appearance, rw, rh);
   canvas.dataset.renderer = drawn ? 'webgl2' : 'canvas2d';
   canvas.dataset.renderedCarType = appearance.carType||'gt';
+  canvas.dataset.renderedSticker = String(appearance.sticker??0);
   placePins(canvas, camera, width, height,appearance);
 }
 

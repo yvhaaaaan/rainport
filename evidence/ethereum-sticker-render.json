@@ -1,0 +1,286 @@
+{
+  "webgl": [
+    {
+      "type": "gt",
+      "design": 1,
+      "renderer": "webgl2",
+      "changedPixels": 278,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 2,
+      "renderer": "webgl2",
+      "changedPixels": 398,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 3,
+      "renderer": "webgl2",
+      "changedPixels": 230,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 4,
+      "renderer": "webgl2",
+      "changedPixels": 189,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 5,
+      "renderer": "webgl2",
+      "changedPixels": 294,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 6,
+      "renderer": "webgl2",
+      "changedPixels": 309,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 7,
+      "renderer": "webgl2",
+      "changedPixels": 270,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 8,
+      "renderer": "webgl2",
+      "changedPixels": 166,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 9,
+      "renderer": "webgl2",
+      "changedPixels": 206,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 10,
+      "renderer": "webgl2",
+      "changedPixels": 380,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 11,
+      "renderer": "webgl2",
+      "changedPixels": 258,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 12,
+      "renderer": "webgl2",
+      "changedPixels": 175,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 13,
+      "renderer": "webgl2",
+      "changedPixels": 294,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 14,
+      "renderer": "webgl2",
+      "changedPixels": 364,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 15,
+      "renderer": "webgl2",
+      "changedPixels": 250,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 16,
+      "renderer": "webgl2",
+      "changedPixels": 167,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 17,
+      "renderer": "webgl2",
+      "changedPixels": 270,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 18,
+      "renderer": "webgl2",
+      "changedPixels": 353,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 19,
+      "renderer": "webgl2",
+      "changedPixels": 319,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 20,
+      "renderer": "webgl2",
+      "changedPixels": 201,
+      "restoredPixelDifference": 0
+    }
+  ],
+  "compatible": [
+    {
+      "type": "gt",
+      "design": 1,
+      "renderer": "canvas2d",
+      "changedPixels": 255,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 2,
+      "renderer": "canvas2d",
+      "changedPixels": 345,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 3,
+      "renderer": "canvas2d",
+      "changedPixels": 224,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 4,
+      "renderer": "canvas2d",
+      "changedPixels": 191,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 5,
+      "renderer": "canvas2d",
+      "changedPixels": 240,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 6,
+      "renderer": "canvas2d",
+      "changedPixels": 266,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 7,
+      "renderer": "canvas2d",
+      "changedPixels": 236,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 8,
+      "renderer": "canvas2d",
+      "changedPixels": 132,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 9,
+      "renderer": "canvas2d",
+      "changedPixels": 164,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 10,
+      "renderer": "canvas2d",
+      "changedPixels": 307,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 11,
+      "renderer": "canvas2d",
+      "changedPixels": 223,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 12,
+      "renderer": "canvas2d",
+      "changedPixels": 180,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 13,
+      "renderer": "canvas2d",
+      "changedPixels": 259,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 14,
+      "renderer": "canvas2d",
+      "changedPixels": 301,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 15,
+      "renderer": "canvas2d",
+      "changedPixels": 239,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 16,
+      "renderer": "canvas2d",
+      "changedPixels": 169,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 17,
+      "renderer": "canvas2d",
+      "changedPixels": 274,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 18,
+      "renderer": "canvas2d",
+      "changedPixels": 295,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 19,
+      "renderer": "canvas2d",
+      "changedPixels": 279,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 20,
+      "renderer": "canvas2d",
+      "changedPixels": 200,
+      "restoredPixelDifference": 0
+    }
+  ]
+}

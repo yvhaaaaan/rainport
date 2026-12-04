@@ -31,6 +31,8 @@ const market=new Interface([
  'function buy(uint256 order,uint256 price)','function close(uint256 order)',
 ]);
 const token=new Interface(['function approve(address spender,uint256 amount)','function allowance(address owner,address spender) view returns(uint256)']);
+const cosmeticMethods={applyPaint:'PaintShop',openStickerCase:'StickerCases',applySticker:'StickerShop'};
+const cosmeticShop=new Interface(['function applyPaint(uint256 chassis,uint8 color)','function applySticker(uint256 chassis,uint8 design)','function openStickerCase(bytes32 raceId)']);
 const isRejection=error=>error?.code===4001||error?.code==='ACTION_REJECTED'||error?.data?.originalError?.code===4001;
 export async function walletRequest(provider,method,params=[]){
  if(!provider?.request)throw Error('请在装有以太坊钱包的浏览器中打开，或使用钱包内置浏览器');
@@ -87,8 +89,10 @@ export async function sendWalletAction(provider,network,contracts,address,fn,arg
  await assertWallet(provider,network,address);
  const approval=fn==='approveCR';
  if(approval&&(!Number.isSafeInteger(args[0])||args[0]<0))throw Error('CR 授权额度无效');
- const data=approval?token.encodeFunctionData('approve',[contracts.Archive,args[0]]):market.encodeFunctionData(fn,args);
- const hash=await walletRequest(provider,'eth_sendTransaction',[{from:address,to:approval?contracts.Credits:contracts.Archive,data,chainId:'0x'+network.chainId.toString(16)}]);
+ const shop=fn==='applySticker'&&contracts.StickerCases?'StickerCases':cosmeticMethods[fn];
+ if(shop&&!contracts[shop])throw Error('当前网络尚未部署该外观合约');
+ const data=shop?cosmeticShop.encodeFunctionData(fn,args):approval?token.encodeFunctionData('approve',[contracts.Archive,args[0]]):market.encodeFunctionData(fn,args);
+ const hash=await walletRequest(provider,'eth_sendTransaction',[{from:address,to:shop?contracts[shop]:approval?contracts.Credits:contracts.Archive,data,chainId:'0x'+network.chainId.toString(16)}]);
  if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('钱包未返回有效的交易哈希');
  return hash;
 }

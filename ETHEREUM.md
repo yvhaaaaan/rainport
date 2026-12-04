@@ -54,9 +54,23 @@ $env:RAINPORT_DATA = "$PWD/.evm-deploy/sepolia/game-data"
 npm start
 ```
 
-脚本验证网络与订阅，部署 Credits、RainportVRF、Archive，将适配器登记为订阅消费者，发放初始资产并关闭初始化发行。每一步都记录交易哈希；确认中断后可使用同一输出目录和同一组参数续跑。进程异常结束留下 `deploy.lock` 时，先确认文件中记录的部署进程已结束再移除该锁。只有全部步骤确认后才生成 `deployment.json`。该公开清单可以分享，部署工作目录包含可继续广播的交易日志，应保存在部署电脑上。
+脚本验证网络与订阅，部署 Credits、RainportVRF、Archive、PaintShop 和 StickerCases，将适配器登记为订阅消费者，发放初始资产并关闭初始化发行。每一步都记录交易哈希；确认中断后可使用同一输出目录和同一组参数续跑。进程异常结束留下 `deploy.lock` 时，先确认文件中记录的部署进程已结束再移除该锁。只有全部步骤确认后才生成 `deployment.json`。该公开清单可以分享，部署工作目录包含可继续广播的交易日志，应保存在部署电脑上。
 
 正式请求在成绩确认后只发起一次。协调器回调只登记随机结果，随后任意地址可完成领奖，NFT 发行给原车手。关闭网页后仍可恢复等待开奖的比赛。课堂本地链默认使用明确标注的模拟随机源，公开测试网部署使用 Chainlink VRF v2.5。[Sepolia 网络](https://ethereum.org/en/developers/docs/networks/#sepolia) · [VRF 官方参数](https://docs.chain.link/vrf/v2-5/supported-networks#ethereum-sepolia-testnet)
+
+## 车漆账本
+
+本地服务首次升级时会在现有开发链上增加 `PaintShop`，保留原有库存和订单。已有外部部署可以用原 `Archive` 地址作为构造参数部署 `PaintShop`，将其地址写入现用部署清单的同名字段后重启服务。新建 Sepolia 部署自动写入该字段。
+
+每场有效完赛使用已确认的赛事随机数、赛事编号和车手地址抽取一种颜色。合约按赛事和钱包记账，同一结果只解锁一次。可用 `racePaint(赛事编号, 车手地址)` 查询该场漆色，用 `palette(车手地址)` 查询已解锁色，用 `chassisPaint(底盘编号)` 或 `loanerPaint(车手地址)` 查询现用色。色号 0 表示原厂漆，1 至 6 分别对应奖池展示顺序。
+
+## 贴纸宝箱与收藏
+
+新部署使用 `StickerCases(Archive, false)`。裁判在赛事结算后调用 `settleCase`，按「赛事编号＋车手地址」写入未抽中或待开箱。每个钱包首场有效结算保底，此后 50%。车主签署 `openStickerCase(赛事编号)` 后，20 款等概率揭晓一款，合约更新收藏位图。重复打开返回同一款，退赛无法领箱。两次判定分别以 `RAINPORT_STICKER_CASE_V1` 和 `RAINPORT_STICKER_CONTENTS_V1` 从已确认的赛事随机数派生，持有宝箱时即可自行复算。每箱绑定获奖钱包。
+
+`caseState` 依序以 0–3 表示未结算、未掉箱、待开启、已开启。`casesOf(车手, 起始序号)` 每页最多返回 64 个箱子及其开出款式（0 表示未开启）。`raceSticker` 可核对已开启的结果，`collection` 的第 1–20 位记录已解锁图案。签名调用 `applySticker(底盘编号, 款式)` 装贴；底盘 0 是借用车，款式 0 用于移除。
+
+已有四款版本的本地链在启动时自动升级。已有外部网络部署时，由裁判钱包部署 `StickerCases(原 Archive, true)`，在清单中同时保留原 `StickerShop` 并加入 `StickerCases` 地址，用同一裁判钱包启动服务一次。服务读取新合约部署前一个区块为止的旧合约事件，分批复制钱包收藏、借用车和自有车装贴，再永久关闭迁移入口。中断可按同一快照重试。旧款沿用编号 1–4，旧赛事仍可核对原始奖励。
 
 ## 已运行的专项验收
 

@@ -1,6 +1,8 @@
 import {ethers} from 'ethers';
 import {archiveResult,digestJSON,loadContent,restoreResult,verifyProof} from './evm-proof.mjs';
 import {multiplayerRulesSource} from './evm-multi-proof.mjs';
+import {stickerDesigns} from './stickers.mjs';
+import {paintFinishes} from './paint-finishes.mjs';
 
 export function checkedFiles(dir,id,g,read){
   let files;
@@ -43,6 +45,10 @@ export async function serveProof(req,res,{ledger,dir,records,runs,read}){
   const ids=g.config.map(n=>n?'#'+String(n).padStart(3,'0'):'借用');
   const explorer=chainId===11155111?'https://sepolia.etherscan.io/':null;
   const random=result?.randomness;
+  const caseStatus=ledger.cases?Number(await ledger.cases.caseState(id,driver)):0;
+  const sourceShop=caseStatus?ledger.cases:ledger.legacyStickers;
+  const sticker=sourceShop?Number(await sourceShop.raceSticker(id,driver)):0;
+  const awarded=ledger.paints?Number(await ledger.paints.racePaint(id,driver)):0;
   const sourceLabel=g.rng===ledger.meta.LocalMockRandom?'本地模拟随机源':g.rng===ledger.meta.RainportVRF?'Chainlink VRF 适配器':'发车时指定的随机源';
   const logs=record?.tx??[];
   const links=logs.map(tx=>explorer?'<li><a href="'+explorer+'tx/'+esc(tx)+'">'+esc(tx)+'</a></li>':'<li>'+esc(tx)+'</li>').join('');
@@ -54,6 +60,7 @@ export async function serveProof(req,res,{ledger,dir,records,runs,read}){
     (failure?'<p>'+esc(failure)+'</p>':!result.rulesLocked?'<p>这场比赛沿用旧合约，发车时未登记验证程序摘要。</p>':'')+
     '<dl>'+row('比赛编号',id)+row('车手地址',driver)+row('名次与用时','第 '+g.rank+' 名 · '+(Number(g.totalMs)/1000).toFixed(3)+' 秒')+row('发车配置',ids.join(' / '))+
     row('奖励',Number(g.stage)===2?'等待开奖':Number(g.prize)?'#'+g.prize:'未掉落')+
+    (awarded?row('完赛车漆',paintFinishes[awarded].name):'')+(caseStatus?row('贴纸宝箱',['','未抽中','待开启','已开启'][caseStatus]):'')+(sticker?row('完赛贴纸',stickerDesigns[sticker].name):'')+
     row('随机源',sourceLabel+' · '+g.rng)+(random?row('随机请求编号',random.requestId):'')+
     (random?.ready?row('链上随机数',random.word??'已返回')+(random.roll!==undefined?row('万分位抽取值',random.roll):''):'')+
     row('网络',chainId)+row('资产合约',bundle.archive)+row('回放摘要',g.replay)+'</dl></section>'+

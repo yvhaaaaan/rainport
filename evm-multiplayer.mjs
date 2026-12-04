@@ -6,7 +6,7 @@ import * as rules from './fabric/chaincode/verifiers/individual-v1.mjs';
 const addressPattern = /^0x[0-9a-f]{40}$/i;
 const sameAddress = (a,b) => a.toLowerCase() === b.toLowerCase();
 
-export async function createEthereumMultiplayer({dir,courseIds,asset,open,settle,now=Date.now}) {
+export async function createEthereumMultiplayer({dir,courseIds,asset,loanerPaint,loanerSticker,open,settle,now=Date.now}) {
   const data = path.join(dir,'multiplayer');
   const storage = path.join(data,'settlements');
   fs.mkdirSync(storage,{recursive:true});
@@ -26,7 +26,10 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,open,settle
   }
   async function carFor(id,carId) {
     if (!Number.isSafeInteger(carId) || carId < 0) throw Error('参赛底盘编号无效');
-    if (carId === 0) return {config:[0,0,0,0],spec:[1,3,5]};
+    if (carId === 0) {
+      const [paint,sticker]=await Promise.all([loanerPaint?.(id)??0,loanerSticker?.(id)??0]);
+      return {config:[0,0,0,0],spec:[1,3,5],paint:Number(paint),sticker:Number(sticker)};
+    }
     const car = await asset(carId);
     if (!car || car.model !== 0 || !sameAddress(car.owner,id) || car.lock ||
         car.busy > now()/1000 || car.parts.length !== 3 || !car.parts.every(Boolean))
@@ -34,7 +37,7 @@ export async function createEthereumMultiplayer({dir,courseIds,asset,open,settle
     const parts = await Promise.all(car.parts.map(asset));
     if (parts.some((p,slot)=>!p || !sameAddress(p.owner,id) || p.mount !== carId || p.lock ||
         ![slot*2+1,slot*2+2].includes(p.model))) throw Error('底盘的配件归属或槽位已变化');
-    return {config:[carId,...car.parts],spec:parts.map(part=>part.model)};
+    return {config:[carId,...car.parts],spec:parts.map(part=>part.model),paint:car.paint??0,sticker:car.sticker??0};
   }
   const rooms = createDuelRooms({
     dir:data, courseIds, now, verifierHash:verifier.hash, legacyPrograms:verifier.legacyPrograms,

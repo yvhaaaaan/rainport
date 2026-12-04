@@ -5,6 +5,8 @@ import {courseById,courseCurve} from './courses.mjs';
 import {coursePicker,coursePoolRows,courseDistance,preferredCourse,rememberCourse} from './course-selection.mjs';
 import {paint, releaseTrack} from './art.mjs';
 import {carAppearance,fleetAppearance} from './car-appearance.mjs';
+import {stickerDesigns,stickerIcon,stickerCrateArt} from './stickers.mjs';
+import {paintFinishes} from './paint-finishes.mjs';
 import {carTypeName,carTypePicker,preferredCarType,rememberCarType} from './car-selection.mjs';
 import {renderCarPreviews} from './car-preview.mjs';
 import {makeRaceAudio} from './race-audio.mjs';
@@ -138,7 +140,7 @@ setInterval(syncView,12000);
 function oddsDialog(id){
  const course=courseById(id);
  const source=state.randomSource&&state.randomSource===state.contracts.LocalMockRandom?'开发模拟随机源':state.randomSource&&state.randomSource===state.contracts.RainportVRF?'Chainlink VRF 可验证随机数':'链上随机源';
- modal(course.name+' · 掉率与奖池','<p class="muted">完赛名次决定稀有度概率。同一档内，各型号的抽中机会相同。</p><div class="scroll"><table><tr><th>排名</th>'+['未掉落',...rarity].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+odds.map((r,i)=>'<tr><td>'+['1','2–3','4–5','6–8'][i]+'</td>'+r.map(n=>'<td>'+n/100+'%</td>').join('')+'</tr>').join('')+'</table></div>'+coursePoolRows(course.id)+row('新赛事随机源',escape(source))+(state.randomSource?'<code>'+escape(state.randomSource)+'</code>':''));
+ modal(course.name+' · 掉率与奖池','<p class="muted">完赛名次决定稀有度概率。同一档内，各型号的抽中机会相同。</p><div class="scroll"><table><tr><th>排名</th>'+['未掉落',...rarity].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+odds.map((r,i)=>'<tr><td>'+['1','2–3','4–5','6–8'][i]+'</td>'+r.map(n=>'<td>'+n/100+'%</td>').join('')+'</tr>').join('')+'</table></div>'+coursePoolRows(course.id)+(state.contracts.PaintShop?paintPool():'')+((state.contracts.StickerCases||state.contracts.StickerShop)?stickerPool():'')+row('新赛事随机源',escape(source))+(state.randomSource?'<code>'+escape(state.randomSource)+'</code>':''));
 }
 function header(){find('nav').innerHTML=['比赛','车库','展馆','市场','钱包'].map(n=>btn(n,()=>switchPage(n))).join('');Array.from(find('nav').children).forEach((el,i)=>{el.classList.toggle('sel',['比赛','车库','展馆','市场','钱包'][i]===page);el.disabled=!!current});find('.account').textContent=ledgerName()+' · 钱包 '+walletLabel(wallet)}
 async function switchPage(p){if(current||busy)return;await reload();if(current||busy)return;closeReward();dismiss();resetWorkshop();page=p;render()}
@@ -168,7 +170,8 @@ function lobby(){
  const carId=selectedCar;
  const course=courseById(selectedCourse);
  const type=setupType(carId);
- const carName=raceCarName([carId],type),blocked=raceBlock(A(carId));
+ const activePaint=carId?A(carId)?.paint:state.loanerPaint;
+ const carName=raceCarName([carId],type)+(activePaint?' · '+paintFinishes[activePaint].name:''),blocked=raceBlock(A(carId));
  const raceAction=wallet==='访客'?'连接 MetaMask':blocked?'选择可用车辆':'多人房间';
  const carOptions='<option value="0">港务借用车</option>'+ownedCars().map(car=>{
   const reason=raceBlock(car);
@@ -372,12 +375,12 @@ function onlineCockpit(){
  body.innerHTML=cockpitMarkup(peerPanel+sound+quit,true,course.id);
  const canvas=find('.race-world'),view=find('.raceview'),instruments=readInstruments(view,clock);
  const peerPositions=[...view.querySelectorAll('.peer-list b')];
- find('#race-car').textContent=raceCarName(entrant.config,entrant.carType)+' · '+room.capacity+' 人联机';
+ find('#race-car').textContent=raceCarName(entrant.config,entrant.carType)+(entrant.paint?' · '+paintFinishes[entrant.paint].name:'')+' · '+room.capacity+' 人联机';
  view.querySelectorAll('.rival-dot').forEach((dot,i)=>{if(i<room.capacity-1)dot.classList.add('human-dot')});
  driveControls=bindDriveControls(view,enqueueControls,()=>Boolean(find('.modal')));
  keys=[0,0,0,0];enqueueControls(keys);
  const raceGhost=ghostRec&&courseById(ghostRec.courseId).id===course.id?ghost:null;
- const ghostAppearance=raceGhost?carAppearance(ghostRec.config,ghostRec.spec,raceGhost.carType??ghostRec.carType??'gt'):null;
+ const ghostAppearance=raceGhost?carAppearance(ghostRec.config,ghostRec.spec,raceGhost.carType??ghostRec.carType??'gt',raceGhost.paint??0,raceGhost.sticker??0):null;
  function draw(now){
   if(current?.phase!=='racing'||!canvas.isConnected)return;
   const own=current.drivers[seat],elapsed=Math.min(.12,Math.max(0,(now-frameAt)/1000));
@@ -389,7 +392,7 @@ function onlineCockpit(){
   });
   opponents.push(...current.bots.map((bot,i)=>({...predict(bot),appearance:fleetAppearance(i,current.physicsVersion)})));
   const frame={...predict(own),keys,brake:keys[1],courseId:course.id,physicsVersion:current.physicsVersion,
-   carType:entrant.carType,config:entrant.config,spec:entrant.spec,opponents};
+   carType:entrant.carType,paint:entrant.paint??0,sticker:entrant.sticker??0,config:entrant.config,spec:entrant.spec,opponents};
   const peer=ghostAt(raceGhost?.trace,frame.t);
   if(peer)peer.appearance=ghostAppearance;
   paint(canvas,frame,peer);
@@ -497,7 +500,7 @@ function results(r,focus=false){
   btn('装车再跑',()=>openWorkshop({partId:part.id,carId:part.mount||r.config[0],race:r,rerun:true})):'';
  body.innerHTML='<h2>'+course.name+'完赛</h2><div class="stats">'+stat('最终名次','P'+r.rank+' / 8')+stat('总用时',clock(r.total))+stat('本场车型',carTypeName(r.carType))+'</div>'+
   course.sectors.map((name,i)=>row('S'+(i+1)+'　'+name,'<strong>'+clock(r.sectors[i])+diff(r.sectors[i],i)+'</strong>')).join('')+
-  reward+'<details><summary>八车完赛榜与赛事凭证</summary>'+r.standings.map((v,i)=>row('P'+(i+1)+'　'+escape(v.name),(v.time===null?'未完赛':clock(v.time)))).join('')+'<code>'+escape(r.id)+'</code>'+(r.tx||[]).map(h=>btn('回执 '+h.slice(0,10),()=>receipt(h))).join('')+'</details><div class="actions">'+retry+
+  stickerAward(r)+reward+paintAward(r)+'<details><summary>八车完赛榜与赛事凭证</summary>'+r.standings.map((v,i)=>row('P'+(i+1)+'　'+escape(v.name),(v.time===null?'未完赛':clock(v.time)))).join('')+'<code>'+escape(r.id)+'</code>'+(r.tx||[]).map(h=>btn('回执 '+h.slice(0,10),()=>receipt(h))).join('')+'</details><div class="actions">'+retry+
   '<a href="/proof/'+encodeURIComponent(r.id)+'?driver='+encodeURIComponent(r.address)+'" target="_blank" rel="noopener">核验赛果与回放</a>'+
   btn('重看开箱',()=>showReward(r,{replay:true,play:true}))+btn('跟随本圈幽灵',async()=>{await loadGhost(r);render()})+btn('返回发车区',render)+'</div>';
  if(focus)find('[data-reward-result]').focus({preventScroll:true});
@@ -687,6 +690,99 @@ function showPartCatalog(initialModel=1){
  choices.onclick=event=>{const button=event.target.closest('button[data-variant]');if(button)selectVariant(Number(button.dataset.variant))};
  showModel();
 }
+function paintHex(color){return '#'+color.toString(16).padStart(6,'0')}
+function paintPool(){
+ return '<h3>完赛车漆</h3><p>每位有效完赛车手额外抽取一种车漆，六色各占 1/6。颜色永久解锁，可重复抽中。</p><div class="paint-pool">'+
+  paintFinishes.slice(1).map(p=>'<span><i style="--finish:'+paintHex(p.color)+'"></i>'+p.name+'</span>').join('')+'</div>';
+}
+function paintAward(r){
+ const finish=paintFinishes[r.paintReward];
+ if(!r.paintReward||!finish)return '';
+ const target=A(r.config[0])?.owner===state.address?r.config[0]:0;
+ return '<section class="paint-award" data-earned-paint="'+r.paintReward+'"><i style="--finish:'+paintHex(finish.color)+'"></i>'+
+  '<div><small>本场车漆</small><h3>'+finish.name+'</h3></div>'+btn('试喷本场车漆',()=>paintStudio(target,r.paintReward))+'</section>';
+}
+function stickerCatalog(){return state.contracts.StickerCases?stickerDesigns:stickerDesigns.slice(0,5)}
+function stickerPool(){
+ const boxes=!!state.contracts.StickerCases;
+ return '<h3>'+(boxes?'贴纸宝箱':'完赛贴纸')+'</h3><p>'+
+  (boxes?'每个钱包在宝箱上线后的首次有效完赛必得一箱，之后每场有 50% 概率额外获得一箱。开箱从 20 款贴纸中抽取 1 款，每款 5%，可以重复。':'有效完赛额外获得一款贴纸，四款各占 25%。')+
+  '</p><div class="sticker-pool">'+stickerCatalog().slice(1).map((s,i)=>'<span>'+stickerIcon(i+1)+s.name+'</span>').join('')+'</div>';
+}
+function openStickerCase(raceId,record){
+ return tx('openStickerCase',[raceId],'开启本场获得的贴纸宝箱，抽取一款车身贴纸。',()=>{
+  const opened=state.stickerCases.find(box=>box.raceId===raceId);
+  if(!opened?.design)throw Error('请重新读取车库中的贴纸宝箱');
+  if(record)results(record);
+  const n=opened.design,car=(record?.config[0]??garageCar)||0;
+  modal('贴纸宝箱已开启','<div class="case-reveal" data-opened-sticker="'+n+'">'+stickerIcon(n)+
+   '<small>车身贴纸 · '+String(n).padStart(2,'0')+' / 20</small><h2>'+stickerDesigns[n].name+'</h2><p>已收入当前钱包的贴纸收藏</p></div>'+
+   '<div class="actions">'+btn('试贴这款贴纸',()=>paintStudio(car,n,'sticker'),true)+btn('完成',dismiss)+'</div>');
+ });
+}
+function stickerInbox(){
+ const pending=(state.stickerCases??[]).filter(b=>!b.design);
+ if(!pending.length)return '';
+ return '<details class="case-inbox"><summary>待开启的贴纸宝箱 · '+pending.length+' 箱</summary>'+
+  pending.slice().reverse().map(box=>row('赛事 '+escape(box.raceId.slice(0,12))+'…',btn('开启贴纸宝箱',()=>openStickerCase(box.raceId)))).join('')+'</details>';
+}
+function stickerAward(r){
+ const box=state.stickerCases?.find(item=>item.raceId===r.id&&r.address===state.address);
+ const n=box?.design||r.stickerReward;
+ if(n){
+  const target=A(r.config[0])?.owner===state.address?r.config[0]:0;
+  return '<section class="paint-award" data-earned-sticker="'+n+'">'+stickerIcon(n)+'<div><small>'+
+   (box?'贴纸宝箱 · 已开启':'本场贴纸')+'</small><h3>'+stickerDesigns[n].name+'</h3></div>'+btn('试贴本场贴纸',()=>paintStudio(target,n,'sticker'))+'</section>';
+ }
+ if(box||r.stickerCase>=2){
+  return '<section class="paint-award crate-award" data-sealed-sticker-case>'+stickerCrateArt+
+   '<div><small>赛后奖箱掉落</small><h3>贴纸宝箱 × 1</h3><p>内含一款贴纸，也可稍后在车库开启。</p></div>'+
+   btn('开启贴纸宝箱',()=>openStickerCase(r.id,r),true)+'</section>';
+ }
+ return r.stickerCase===1?'<p class="muted">本场未抽到贴纸宝箱。</p>':'';
+}
+function paintStudio(carId=0,choice,mode='paint'){
+ const cars=ownedCars(),car=cars.find(c=>c.id===carId),chassis=car?.id??0;
+ const sticker=mode==='sticker',catalog=sticker?stickerCatalog():paintFinishes;
+ const installed=(car?car[mode]:(sticker?state.loanerSticker:state.loanerPaint))??0;
+ const collection=sticker?state.stickerCollection:state.palette;
+ const title=sticker?'车身贴纸':'车身配色';
+ let selected=choice??installed;
+ const unlocked=n=>n===0||Boolean(collection&(1<<n));
+ const locked=car?workshopLock(car):'';
+ const target=car??{id:0,parts:[0,0,0]};
+ const onCar=n=>n===installed?'使用中':unlocked(n)?'已解锁':'未获得';
+ modal(title,'<div class="paint-studio"><label>选择车辆 <select id="paint-target"><option value="0">港务借用车</option>'+
+  options(cars,chassis)+'</select></label><div class="car-studio">'+carPreview(target)+'</div>'+
+  (sticker?'<p class="sticker-count">已解锁 '+catalog.slice(1).filter((_,i)=>unlocked(i+1)).length+' / '+(catalog.length-1)+' 款</p>':'')+'<div class="paint-options'+(sticker?' sticker-options':'')+'" role="group" aria-label="'+title+'">'+catalog.map((p,n)=>{
+   const icon=sticker?stickerIcon(n):'<i style="--finish:'+paintHex(p.color??carAppearance([chassis]).color)+'"></i>';
+   return '<button type="button" data-'+mode+'="'+n+'" aria-pressed="false">'+icon+'<span>'+p.name+
+    '</span><small>'+onCar(n)+'</small></button>';
+  }).join('')+'</div><div class="paint-footer"><p role="status"></p>'+btn(sticker?'应用贴纸':'应用车漆',()=>{
+   const change=sticker?(selected?'贴上「'+catalog[selected].name+'」':'移除当前贴纸'):'喷涂为「'+catalog[selected].name+'」';
+   return tx(sticker?'applySticker':'applyPaint',[chassis,selected],'为'+raceCarName([chassis])+change,()=>paintStudio(chassis,selected,mode));
+  },true)+'</div></div>');
+ const studio=find('.paint-studio'),selector=studio.querySelector('select'),canvas=studio.querySelector('canvas');
+ const buttons=[...studio.querySelectorAll('[data-'+mode+']')],apply=studio.querySelector('.paint-footer button');
+ selector.value=String(chassis);selector.onchange=()=>paintStudio(Number(selector.value),undefined,mode);
+ function preview(n){
+  selected=n;canvas.dataset[sticker?'previewSticker':'previewPaint']=String(n);
+  canvas.setAttribute('aria-label',raceCarName([chassis])+' · '+catalog[n].name);
+  for(const button of buttons)button.setAttribute('aria-pressed',String(Number(button.dataset[mode])===n));
+  const status=locked||(!personalWallet(wallet)?'连接 MetaMask 后可使用比赛获得的'+(sticker?'贴纸。':'车漆。'):
+   n===installed?'正在使用「'+catalog[n].name+'」。':!unlocked(n)?(sticker&&state.contracts.StickerCases?'仅供预览 · 开启贴纸宝箱有机会解锁。':'仅供预览 · 有效完赛有机会解锁。'):'预览中 · 确认后将保存到链上。');
+  studio.querySelector('.paint-footer p').textContent=status;
+  if(sticker)apply.textContent=n?'应用贴纸':'移除贴纸';
+  apply.disabled=!!locked||!personalWallet(wallet)||n===installed||!unlocked(n);
+  paintPreviews();
+ }
+ for(const button of buttons)button.onclick=()=>preview(Number(button.dataset[mode]));
+ preview(selected);
+ if(sticker){
+  const list=studio.querySelector('.sticker-options'),active=buttons[selected];
+  list.scrollTop+=Math.max(0,active.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
+ }
+}
 function garage(){
  const car=ownedCars().find(c=>c.id===garageCar),loose=mine().filter(a=>a.model&&!a.mount);
  const focused=A(workshopPart);
@@ -696,9 +792,9 @@ function garage(){
  }
  const statusMessage=workshopUpdate?'<p class="workshop-update" role="status">'+escape(workshopUpdate)+'</p>':'';
  const head='<div class="toolbar workshop-header"><h2>改装车库</h2><div class="flex"><label>自有底盘 <select id="garagecar"'+
-  (car?'':' disabled')+'>'+(car?options(ownedCars(),car.id):'<option>暂无自有车</option>')+'</select></label>'+btn('换车',showCarPicker)+btn('配件图鉴',()=>showPartCatalog())+btn('去市场出售',openSeller)+'</div></div>';
+  (car?'':' disabled')+'>'+(car?options(ownedCars(),car.id):'<option>暂无自有车</option>')+'</select></label>'+(state.contracts.PaintShop?btn('车身配色',()=>paintStudio(garageCar)):'' )+((state.contracts.StickerCases||state.contracts.StickerShop)?btn('车身贴纸',()=>paintStudio(garageCar,undefined,'sticker')):'')+btn('换车',showCarPicker)+btn('配件图鉴',()=>showPartCatalog())+btn('去市场出售',openSeller)+'</div></div>';
  if(!car){
-  body.innerHTML=head+statusMessage+'<section class="sheet workshop-empty"><h3>需要一台自有底盘</h3><p>比赛掉落的配件保存在钱包里。借用车使用固定配置，购买整车后可以为它换装。</p>'+
+  body.innerHTML=head+statusMessage+stickerInbox()+'<section class="sheet workshop-empty"><h3>需要一台自有底盘</h3><p>比赛掉落的配件保存在钱包里。借用车使用固定配置，购买整车后可以为它换装。</p>'+
    (workshopPart?'<p>已持有 '+badge(A(workshopPart))+'。</p>':'')+
    '<div class="actions">'+btn('去市场看整车',()=>{tab=3;return switchPage('市场')},true)+
    workshopButton('race',workshopRace?'用借用车追逐本圈幽灵':'使用借用车参赛',()=>raceWorkshopCar(null,workshopRace))+'</div></section>'+
@@ -728,7 +824,7 @@ function garage(){
  const ghostRace=workshopRace;
  const fitAndRace=workshopRerun&&candidate&&ghostRace&&car.parts.every((n,j)=>n||j===i);
  const raceTitle=ghostRace?'用此配置追逐本圈幽灵':'用此配置参赛';
- body.innerHTML=head+statusMessage+'<div class="workshop-grid"><section class="workshop-car"><div class="toolbar"><div><h3>'+raceCarName([car.id])+'</h3><small>'+escape(currentInfo)+'</small></div>'+carActions+'</div>'+
+ body.innerHTML=head+statusMessage+stickerInbox()+'<div class="workshop-grid"><section class="workshop-car"><div class="toolbar"><div><h3>'+raceCarName([car.id])+'</h3><small>'+escape(currentInfo)+' · '+paintFinishes[car.paint??0].name+'</small></div>'+carActions+'</div>'+
   '<div class="car-studio">'+carPreview(car)+pins+'</div>'+
   '<div class="workshop-slots" aria-label="选择装配槽位">'+slots+'</div></section>'+
   '<section class="workshop-bench"><h3>'+slotName+'装配</h3><div class="workshop-mounted" data-equipped="'+(equipped?.id||0)+'"><div><small>'+equippedStatus+'</small><strong>'+badge(equipped)+'</strong></div>'+
@@ -764,7 +860,7 @@ function compare(c,r){
  const config=[c.id,...c.parts];
  const exact=state.records.filter(v=>v.config.every((t,i)=>t===config[i])).sort((a,b)=>a.total-b.total)[0];
  const time=v=>v?clock(v.total)+' · 车手 '+escape(v.driver):'暂无成绩';
- return '<div class="config-records">'+stat('当前四件套最佳成绩',time(exact))+stat('底盘历史最佳成绩',time(r))+'</div>'+
+ return row('当前车漆',paintFinishes[A(c.id)?.paint??0].name)+(r?row('纪录用漆',paintFinishes[r.paint??0].name):'')+row('当前贴纸',stickerDesigns[A(c.id)?.sticker??0].name)+(r?row('纪录贴纸',stickerDesigns[r.sticker??0].name):'')+'<div class="config-records">'+stat('当前四件套最佳成绩',time(exact))+stat('底盘历史最佳成绩',time(r))+'</div>'+
  '<table><tr><th>槽位</th><th>创造纪录时的配置</th><th>当前配置</th></tr>'+config.map((n,i)=>{
   const old=r?.config[i],different=r&&old!==n;
   return '<tr'+(different?' class="changed"':'')+'><td>'+names[i]+'</td><td>'+(old?btn(badge(A(old)),()=>label(old)):'暂无纪录')+'</td><td>'+(n?btn(badge(A(n)),()=>label(n)):'空槽')+(different?' <small>已更换</small>':'')+'</td></tr>'
@@ -778,7 +874,7 @@ function paintPreviews(){
  renderCarPreviews(root,canvas=>{
   const parts=canvas.dataset.parts.split(',').map(Number);
   const car=Number(canvas.dataset.carPreview);
-  return carAppearance([car,...parts],car?carModels(parts):[1,3,5],canvas.dataset.carType??setupType(car));
+  return carAppearance([car,...parts],car?carModels(parts):[1,3,5],canvas.dataset.carType??setupType(car),Number(canvas.dataset.previewPaint??(car?A(car)?.paint:state.loanerPaint)??0),Number(canvas.dataset.previewSticker??(car?A(car)?.sticker:state.loanerSticker)??0));
  });
 }
 function carDisplay(c){
@@ -820,7 +916,7 @@ async function viewReplay(r){
    const value=k=>from[k]+(to[k]-from[k])*mix;
    return {...p,d:value(0),x:value(1),v:value(2),yaw:value(3),nitroActive:!!from[4]};
   });
-  paint(canvas,{...ref,t,d:lerp(1),x:lerp(2),v:lerp(3),yaw:lerp(4),steer:lerp(5),slip:lerp(6),rumble:lerp(7),impact:lerp(8),rivalDelay:a[9]||[],opponents,keys,brake:keys[1],nitroMs:lerp(10),nitroActive:!!a[11]},null);
+  paint(canvas,{...ref,paint:replay.paint??0,sticker:replay.sticker??0,t,d:lerp(1),x:lerp(2),v:lerp(3),yaw:lerp(4),steer:lerp(5),slip:lerp(6),rumble:lerp(7),impact:lerp(8),rivalDelay:a[9]||[],opponents,keys,brake:keys[1],nitroMs:lerp(10),nitroActive:!!a[11]},null);
   if(now-lastSlider>75||t>=duration){slider.value=t;lastSlider=now}
   if(t<duration)raf=requestAnimationFrame(draw);
  }

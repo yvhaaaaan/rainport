@@ -157,16 +157,35 @@ try{
  const second=await fund(process.env.PORT);
  assert.deepEqual(second.transfers,[]);
  await assert.rejects(fund(port),error=>error.code===1&&error.stderr.includes('只支持本机 Ganache 开发链'));
- let browserChecks,multiplayerScreens;
+ let browserChecks,multiplayerScreens,stickerPreviews;
  if(process.argv.includes('--browser')){
-  const {checkWalletScreen,checkMultiplayerScreens}=await import('./ethereum-wallet-browser-check.mjs');
+  const {checkWalletScreen,checkMultiplayerScreens,checkStickerPreviews}=await import('./ethereum-wallet-browser-check.mjs');
   await inspect(await sendWalletAction(b,network,contracts,buyer.address,'approveCR',[3]));
   browserChecks=await checkWalletScreen({url:origin,profile:path.join(dir,'chrome'),provider:b,address:buyer.address,
    allowance:()=>paymentAllowance(b,network,contracts,buyer.address),rpcUrl:network.localRpcUrl});
+  stickerPreviews=await checkStickerPreviews({url:origin,profile:path.join(dir,'preview'),provider:b});
   multiplayerScreens=await checkMultiplayerScreens({url:origin,dir,providers:[s,b],addresses:[seller.address,buyer.address]});
+  for(const driver of multiplayerScreens.drivers){
+   const raceId=new URLSearchParams(driver.race.slice(1)).get('result');
+   assert.equal(Number(await game.paints.racePaint(raceId,driver.address)),driver.paintApplied);
+   assert.equal(Number(await game.paints.loanerPaint(driver.address)),driver.paintApplied);
+   const applied=await game.paints.queryFilter(game.paints.filters.Painted(driver.address,0));
+   assert.equal(applied.length,1);
+   assert.equal(Number(applied[0].args.color),driver.paintApplied);
+   driver.paintReceipt=await inspect(applied[0].transactionHash);
+   const opens=await game.stickers.queryFilter(game.stickers.filters.CaseOpened(raceId,driver.address));
+   assert.equal(opens.length,1);
+   driver.caseReceipt=await inspect(opens[0].transactionHash);
+   assert.equal(Number(await game.stickers.caseState(raceId,driver.address)),3);
+   assert.equal(Number(await game.stickers.raceSticker(raceId,driver.address)),driver.stickerApplied);
+   assert.equal(Number(await game.stickers.loanerSticker(driver.address)),driver.stickerApplied);
+   const decals=await game.stickers.queryFilter(game.stickers.filters.StickerApplied(driver.address,0));
+   assert.equal(decals.length,1);assert.equal(Number(decals[0].args.design),driver.stickerApplied);
+   driver.stickerReceipt=await inspect(decals[0].transactionHash);
+  }
  }
  const report={chainId:network.chainId,network:'隔离 Ganache，外部 RPC 只读客户端',seller:seller.address,buyer:buyer.address,
-  room:run.id,asset:19,car:{ids:bundle,order:carOrder,balanceDelta:{buyer:transfers[0],seller:transfers[1],fee:transfers[2]}},receipts,browserChecks,multiplayerScreens,
+  room:run.id,asset:19,car:{ids:bundle,order:carOrder,balanceDelta:{buyer:transfers[0],seller:transfers[1],fee:transfers[2]}},receipts,browserChecks,multiplayerScreens,stickerPreviews,
   funding:{...funding,repeatTransfers:second.transfers.length,externalRpcRejected:true},
   checks:['登录签名绑定站点、地址且只可使用一次','独立 31337 网络在钱包广播前被区块指纹拦截','服务端拒绝替个人钱包发订单','拒签后余额与资产归属保持一致','直接钱包交易和 CR 授权、手续费、回执核对','两个独立钱包成交 500 CR 整车，四件过户且保留装配状态','外部 RPC 服务使用同一账本且禁用演示账户代签']};
  const output=JSON.stringify(report,null,2);

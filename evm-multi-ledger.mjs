@@ -54,11 +54,33 @@ export function multiplayerLedger(ledger,dir,records,write){
         return {...summary,pendingRandomness:true,requestId:String(random.requestId),randomSource:grid.rng};
       }
     }
+    let paintReward=0;
+    if(ledger.paints){
+      paintReward=Number(await ledger.paints.racePaint(id,driver));
+      if(!paintReward){
+        await ledger.awardPaint(id,driver);
+        paintReward=Number(await ledger.paints.racePaint(id,driver));
+      }
+    }
+    let stickerReward=0,stickerCase=0;
+    if(ledger.cases){
+      stickerCase=Number(await ledger.cases.caseState(id,driver));
+      if(!stickerCase){
+        await ledger.settleCase(id,driver);
+        stickerCase=Number(await ledger.cases.caseState(id,driver));
+      }
+    }else if(ledger.stickers){
+      stickerReward=Number(await ledger.stickers.raceSticker(id,driver));
+      if(!stickerReward){
+        await ledger.awardSticker(id,driver);
+        stickerReward=Number(await ledger.stickers.raceSticker(id,driver));
+      }
+    }
     const tx=journal.filter(row=>row.ok&&row.args[0]===id&&(row.fn==='startMultiplayer'||row.args[1]===driver)).map(row=>row.h);
     const height=Number(await ledger.provider.send('eth_blockNumber',[]));
     const reward=(await ledger.events(arc.filters.Reward(id,driver),height)).at(-1)?.transactionHash;
     if(reward&&!tx.includes(reward))tx.push(reward);
-    const record={...summary,prize:Number(grid.prize),summaryHash:grid.summary,replayHash:grid.replay,
+    const record={...summary,paint:entrant.paint??0,paintReward,sticker:entrant.sticker??0,stickerReward,stickerCase,prize:Number(grid.prize),summaryHash:grid.summary,replayHash:grid.replay,
       configHash:grid.configHash,tx};
     write('records.json',[...records,record]);
     records.push(record);

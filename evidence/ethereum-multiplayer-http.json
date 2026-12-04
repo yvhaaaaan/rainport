@@ -4,19 +4,25 @@
     "两个账户分别签名并建立独立会话，未登录的钱包和演示身份无法进入房间",
     "同一房间两名真人、六辆 AI 在同一比赛发车；真实区块交易锁定两车配置",
     "两名车手各自有效完赛并按同场名次结算；复查领奖不增发；按车手地址读取各自回放",
+    "复算每位车手的贴纸掉落，重复领奖只产生一次事件，自有车和借用车可贴，挂牌车禁止编辑，整车过户保留图案，新车主可移除",
+    "链上独立抽色与重复结算可核对，自有车和借用车可应用，挂牌锁定，整车过户保色，历史回放仍为原漆",
     "完赛解锁后，两位车手的钱包分别签名挂牌和购买，四件资产同笔过户，买方付 500 CR、卖方收 490 CR",
-    "四个独立地址通过快速匹配进入同一张采石场发车表，四辆借用车与四辆 AI 同场"
+    "四个独立地址通过快速匹配进入同一张采石场发车表，四辆借用车与四辆 AI 同场",
+    "首箱保底、后续 50% 判定和箱内 20 款均可用链上随机数复算；未开箱时没有解锁款式，重复开启只有一条开箱记录",
+    "升级在固定区块复制旧收藏、自有车和借用车外观，之后旧合约改动不会覆盖新版",
+    "移除后本人回放及对手回放仍显示发车贴纸，退赛车手没有贴纸奖励",
+    "喷漆后再跑，恢复原厂色后自己的回放与对手视角仍保留当场漆色，退赛车手没有车漆奖励"
   ],
   "grid": {
-    "race": "0x51153c2bae2afb0f3dab5d70c653245d6b7b8a932d1185485f25a8714e5c43bc",
+    "race": "0x78ac4e69f0d40482853dc85582123102f7fdd10a9ee55deec18159224e01af9d",
     "carIds": [
       1,
       5
     ],
     "AI": 6,
     "receipt": {
-      "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
-      "block": 46,
+      "hash": "0x84802d18dd9538e6b355ecd6da6a49677e93bce11c269e1bb973a480aab415d6",
+      "block": 48,
       "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
     }
   },
@@ -25,23 +31,40 @@
       "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
       "rank": 7,
       "time": 97.18,
-      "prize": 22,
+      "prize": 0,
+      "paint": 3,
+      "sticker": 10,
+      "opened": {
+        "hash": "0xaf7b940203ae9b1ebf9799b3a3f048cf561a8865e6b9e44c86924ac6915f5c0c",
+        "block": 58,
+        "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      },
       "replaySamples": 390,
       "proofVerified": true,
       "receipts": [
         {
-          "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
-          "block": 46,
-          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
-        },
-        {
-          "hash": "0xd4ce7f59417129fc033b7ae43b1e4896b04012074889b074a8aca987ff02e021",
+          "hash": "0x84802d18dd9538e6b355ecd6da6a49677e93bce11c269e1bb973a480aab415d6",
           "block": 48,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x828d482cd5334b23f95248adf3a41a2f21ba59913701d6250d78d2d5258e29ff",
-          "block": 49,
+          "hash": "0x88b028e9c86569ea043b27680ea058bc8b044b31e43dc2b3bc2a4cb6d1161eb2",
+          "block": 50,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0xecc66f9c347368849991cea1a3b5088321be73a9892828699436fe67575b6256",
+          "block": 51,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0x95f6fb3a872cb0a2ef6705f72ec9848923daf67c566670ed887b952b2424c5ca",
+          "block": 52,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0x838cb6075e13e816a2fca29f9250dbe2f2d34b0c78a91f407642d59f10347bc3",
+          "block": 53,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         }
       ]
@@ -50,28 +73,98 @@
       "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
       "rank": 5,
       "time": 95.893,
-      "prize": 23,
+      "prize": 22,
+      "paint": 1,
+      "sticker": 2,
+      "opened": {
+        "hash": "0x16204da18aafab6486ea7c5c4e650cf0c2a0f837a747db0361087bf1b445c8c4",
+        "block": 60,
+        "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      },
       "replaySamples": 385,
       "proofVerified": true,
       "receipts": [
         {
-          "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
-          "block": 46,
+          "hash": "0x84802d18dd9538e6b355ecd6da6a49677e93bce11c269e1bb973a480aab415d6",
+          "block": 48,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0xac6d9f368fc5ac42c974a80e0dd6f35328676a8dd0461974b84da8ee247d29db",
-          "block": 50,
+          "hash": "0xb8d7a867a15bf8755437a0de982c83a62b3071a63efbad641fc69a6b001d797d",
+          "block": 54,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0xb6d56a4d66507d5cfcd5511b3e711493d95238c16352669267d7fe640fee67ce",
-          "block": 51,
+          "hash": "0xa9109a1e7443436973a510267d63b5fd22f11d362860702e495cc7509d5f096c",
+          "block": 55,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0x233f39b6400f8b33135ed27156c82ba09f7f3e1cfbf0a8cfbc749674ebd86bec",
+          "block": 56,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0xb85c921dc689c8a36f3e4f535e81475f3c2721c53ccb42fb49be6b69f9fbfdbc",
+          "block": 57,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         }
       ]
     }
   ],
+  "stickerShop": {
+    "address": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
+    "design": 10,
+    "award": {
+      "hash": "0x838cb6075e13e816a2fca29f9250dbe2f2d34b0c78a91f407642d59f10347bc3",
+      "block": 53,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    },
+    "applied": {
+      "hash": "0x7a3f849f38dae5f30bde649629969c1a8dd14ff68a82e2ce841a54907c3c7540",
+      "block": 62,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "loaner": {
+      "hash": "0xa72b5228819f6215caa8a4b04fe8b9115b37da1f394e1ae18dbc740f75a5b851",
+      "block": 63,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "removed": {
+      "hash": "0x3cb84e42facbee9f3f3f86029130c5dab02bc70bdd247bf65ba3aef354cf6eb1",
+      "block": 86,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "followingRace": [
+      {
+        "driver": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "received": false,
+        "race": "0x5d0d84e473e92e963360d05feecdf2538c3e52a695f48b4a6127116b225dd210"
+      },
+      {
+        "driver": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "received": false,
+        "race": "0x5d0d84e473e92e963360d05feecdf2538c3e52a695f48b4a6127116b225dd210"
+      }
+    ],
+    "replay": "0x5d0d84e473e92e963360d05feecdf2538c3e52a695f48b4a6127116b225dd210"
+  },
+  "paintShop": {
+    "address": "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9",
+    "chassis": 1,
+    "paint": 3,
+    "applied": {
+      "hash": "0xf9d04e62eb78c1da4f1ab469acb0cf723041dd86e3cb4b8d1ce554b78c134e35",
+      "block": 65,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "loaner": {
+      "hash": "0xafe5e20ea7dee0351615d7ee83de0900541463c4482be915817da44cd26ed89b",
+      "block": 66,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "coloredReplay": "0x5d0d84e473e92e963360d05feecdf2538c3e52a695f48b4a6127116b225dd210"
+  },
   "sale": {
     "assets": [
       1,
@@ -83,18 +176,18 @@
     "sellerNet": 490,
     "fee": 10,
     "listing": {
-      "hash": "0xa096b93e99114de8788ef5e126ec78dfc751cffcaaced84ecf552210733df670",
-      "block": 52,
+      "hash": "0x6ffdbb72dfa95e6911b5b0b294dc109c70e091e5429a8db7484374f3664e7b43",
+      "block": 68,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
     "purchase": {
-      "hash": "0x761e787244bb523393209a990af752dcaa484e9d28af645d3362fdd0507066d3",
-      "block": 53,
+      "hash": "0xe96cff105f4515671874ca73a3b02e26ba2fe6f9263212c6f01d3de11c65d4a0",
+      "block": 69,
       "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
     }
   },
   "matchmaking": {
-    "race": "0x339588ca014f465f4937daf95886f575fa505286963b0e776f26d7062350d5e6",
+    "race": "0x5d0d84e473e92e963360d05feecdf2538c3e52a695f48b4a6127116b225dd210",
     "course": "quarry",
     "players": [
       "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -104,9 +197,14 @@
     ],
     "AI": 4,
     "receipt": {
-      "hash": "0xf50d95de15c627a36434602b8a3932cf9e6efb053ec7090531a4fc8646742b54",
-      "block": 54,
+      "hash": "0xd55cd30eade16a61b4d6d9d362b7fe6f4916cd402bbe49c7b2262b85077e8fa5",
+      "block": 71,
       "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
     }
+  },
+  "legacyMigration": {
+    "oldDesign": 4,
+    "snapshotBlock": 91,
+    "chassis": 1
   }
 }

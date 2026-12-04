@@ -21,6 +21,10 @@ npm start
 
 ### 地图与配件
 
+有效完赛后，除按名次抽部件外，每位车手还会从六款车漆中等概率获得一色。车漆按钱包永久解锁，重复抽中可在赛事履历中核对。结算页点「试喷本场车漆」，或进入「车库 → 车身配色」对照色样、预览整车，再用 MetaMask 签名应用。自有赛车与借用车都支持喷涂。整车成交时保留已喷颜色，调色板归原钱包。回放和幽灵保留发车时的外观。
+
+赛后奖箱可额外开出一只贴纸宝箱。宝箱上线后，每个钱包首次有效完赛必得一箱，此后每场独立按 50% 抽取，退赛无奖励。点结算页的「开启贴纸宝箱」，或到「车库 → 待开启的贴纸宝箱」稍后开启。确认 MetaMask 交易后揭晓一款贴纸，20 款各占 5%，重复款保留已有解锁。开赛前可在「本场奖池」查看全部图案和两层概率。点「试贴这款贴纸」，或到「车库 → 车身贴纸」搭配车漆。每辆车可用一套贴纸，显示在两侧车身和车尾，能与车漆自由搭配。选择「无贴纸」可以移除。贴纸只改变外观，已贴的图案随整车过户，已解锁的款式归原钱包。
+
 在发车区选择地图，点「本场奖池」可查看每档稀有度的具体型号。完赛名次决定抽中各档稀有度的概率，地图决定该档能抽到哪些配件。[查看三条路线的驾驶视角](evidence/course-maps/preview.jpg)
 
 | 地图 | 路线 | 普通配件 | 精良、稀有、传奇配件 |
@@ -91,7 +95,7 @@ npm start
 ## 本地链与存档
 
 - 游戏默认监听 8790，开发链 RPC 监听 8547，可用 `PORT` 和 `RPC_PORT` 修改。
-- 默认存档位于 `.evm-multiplayer/`，包含节点数据库、多人房间和按摘要存储的回放。升级采用独立数据目录部署支持共同发车的新合约。原有存档保留在原目录，旧库存不会自动迁移。
+- 默认存档位于 `.evm-multiplayer/`，包含节点数据库、多人房间和按摘要存储的回放。已有以太坊多人存档会在原链上补充部署车漆和贴纸合约，沿用原库存、订单及车漆。早期单人版迁入多人版时使用独立目录，单人存档保留在原目录。
 - 合约源码位于 [Archive.sol](Archive.sol)。本地自动部署 ERC-20 CR、ERC-721 资产和模拟随机源。多人发车锁定所有人的配置，成绩与抽奖分别按「赛事编号＋车手地址」记录。
 - 房间服务按收到的输入驱动整场比赛。结果摘要、配置摘要和回放摘要写入链上。展签和核验包保留每位车手的地址与当场编号。
 
@@ -101,6 +105,8 @@ npm start
 | --- | --- |
 | 多人合约 | [同场发车、配置锁定、独立开奖与 NFT 归属](evidence/ethereum-multiplayer-contract.json) |
 | 多人房间至市场 | [双人完赛、四人匹配发车、回放核验、重复结算、500 CR 整车交易及节点回执](evidence/ethereum-multiplayer-http.json) |
+| 完赛贴纸 | [20 款贴纸与掉率](evidence/ethereum-sticker-pool.png) · [二次开箱界面](evidence/ethereum-sticker-case.png) · [车身贴纸界面](evidence/ethereum-sticker-studio.png) · [四种车型在两种渲染模式下的贴前贴后对照](evidence/ethereum-sticker-render.json) · [掉落、换装、整车过户与回放核对](evidence/ethereum-multiplayer-http.json) |
+| 完赛车漆 | [车库试喷界面](evidence/ethereum-paint-studio.png) · [两位车手领取、签名喷涂及刷新后的链上核对](evidence/ethereum-wallet.json) |
 | 两个浏览器与个人钱包 | [同场驾驶截图](evidence/ethereum-multiplayer-race.png) · [重连、开箱、授权与钱包间成交](evidence/ethereum-wallet.json) |
 | 基础交易规则 | [七项比赛与交易验收](evidence/ethereum-acceptance/checks.json) · [原始回执](evidence/ethereum-acceptance/node-receipts.json) |
 

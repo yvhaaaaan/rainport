@@ -2,6 +2,8 @@ import {normalizeCarType} from './car-types.mjs';
 import {classicFixture} from './classic-bodywork.mjs';
 import {prototypeFixture} from './prototype-bodywork.mjs';
 import {partVariant} from './part-styles.mjs';
+import {stickerDesigns} from './stickers.mjs';
+import {paintFinishes} from './paint-finishes.mjs';
 
 // A chassis keeps its livery when it changes owners. A borrowed car has its own
 // fleet colour and shares the same body and standard hardware.
@@ -9,10 +11,10 @@ const chassisColors=[0x258d82,0x4779b4,0xb24f49,0x7461a0,0x467fa9,0x9b843e];
 const borrowedColor=0xed733d;
 const standardParts=[1,3,5];
 
-function carAppearance(config,spec=standardParts,carType='gt'){
+function carAppearance(config,spec=standardParts,carType='gt',paint=0,sticker=0){
  const serial=Number(config?.[0]);
  const chassisId=Number.isSafeInteger(serial)&&serial>0?serial:0;
- return {chassisId,color:chassisId?chassisColors[(chassisId-1)%chassisColors.length]:borrowedColor,
+ return {chassisId,sticker:stickerDesigns[sticker]?sticker:0,color:paintFinishes[paint]?.color??(chassisId?chassisColors[(chassisId-1)%chassisColors.length]:borrowedColor),
   plate:chassisId?'#'+String(chassisId).padStart(3,'0'):'借用',spec,carType:normalizeCarType(carType),
   partVariants:[partVariant(config?.[1]),partVariant(config?.[2]),partVariant(config?.[3])]};
 }
@@ -40,7 +42,7 @@ function fleetAppearance(seat,version){
 
 function opponentAppearance(driver,color){
  if(driver?.appearance)return driver.appearance;
- if(driver?.config)return carAppearance(driver.config,driver.spec,driver.carType);
+ if(driver?.config)return carAppearance(driver.config,driver.spec,driver.carType,driver.paint,driver.sticker);
  const type=normalizeCarType(driver?.carType);
  if(type!=='gt'){
   return {...carAppearance(null,driver.spec,type),color,plate:driver.name||'RAINPORT'};

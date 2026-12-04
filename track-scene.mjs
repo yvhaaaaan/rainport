@@ -545,7 +545,7 @@ function buildWorld(renderer,canvas,first){
   const yard=harbor?makeScenery(scene,lighting.lamps,grain,geometry):inlandScenery(scene,course.id,course,point,station,grain);
   const weather=harbor?rain(scene):null;
   yard(first.d||0,first.t||0,sodium,dockLight);
-  const player=createRaceCar(THREE,{appearance:carAppearance(first.config,first.spec,first.carType),player:true});
+  const player=createRaceCar(THREE,{appearance:carAppearance(first.config,first.spec,first.carType,first.paint,first.sticker),player:true});
   const rivals=opponentColors.map(color=>createRaceCar(THREE,{color}));
   let ghostAppearance=first.ghostAppearance,ghostCar=null;
   for(const car of [player,...rivals])scene.add(car.object);
@@ -572,7 +572,7 @@ function buildWorld(renderer,canvas,first){
     const steer=r.steer??r.keys?.[2]??0,gripLoss=r.slip||0,rumble=r.rumble||0;
     const yaw=r.yaw??steer*.03, gas=r.keys?.[0]||0,brake=r.keys?.[1]||0;
     if(r.id!==lastRace||player.object.userData.carType!==(r.carType||'gt'))
-      player.setAppearance(carAppearance(r.config,r.spec,r.carType));
+      player.setAppearance(carAppearance(r.config,r.spec,r.carType,r.paint,r.sticker));
     canvas.dataset.carType=player.object.userData.carType;
     place(player,r.d,r.x,yaw,{speed:r.v,steer,brake,throttle:gas,spec:r.spec,dt,time:r.t,slip:gripLoss,nitroActive:r.nitroActive});
     rivals.forEach((car,i)=>{
@@ -597,7 +597,7 @@ function buildWorld(renderer,canvas,first){
       place(car,d,x,heading,{speed:velocity,steer:heading*2.8,brake:Number(decel<-.9),dt,time});
     });
     if(ghost&&!ghostCar){
-      ghostAppearance=ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType);
+      ghostAppearance=ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType,ghost.paint,ghost.sticker);
       ghostCar=createRaceCar(THREE,{appearance:ghostAppearance,ghost:true});
       scene.add(ghostCar.object);
     }
@@ -605,7 +605,7 @@ function buildWorld(renderer,canvas,first){
       ghostCar.object.visible=!!ghost&&Math.abs(ghost.d-r.d)<240;
       if(ghostCar.object.visible){
         if(ghost.appearance&&ghost.appearance!==ghostAppearance || ghost.carType&&ghost.carType!==ghostAppearance?.carType){
-          ghostAppearance=ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType);
+          ghostAppearance=ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType,ghost.paint,ghost.sticker);
           ghostCar.setAppearance(ghostAppearance);
         }
         place(ghostCar,ghost.d,ghost.x,ghost.yaw||0,{speed:ghost.v||0,steer:ghost.steer||0,dt,time:r.t});

@@ -1,9 +1,9 @@
 {
   "chainId": 31337,
   "network": "隔离 Ganache，外部 RPC 只读客户端",
-  "seller": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
-  "buyer": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
-  "room": "0x5cb5bbfdeba1c46037ed3ecaf9be95a79716298c3bb0e7f8ee247284c52a9e93",
+  "seller": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
+  "buyer": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
+  "room": "0x7d181630f897c68b767bd568ec8e94d849facfa0a9f4affd2f6362965f59d957",
   "asset": 19,
   "car": {
     "ids": [
@@ -21,34 +21,34 @@
   },
   "receipts": {
     "list": {
-      "hash": "0x6383d5aeb372458a419d0698397123df47c99c7840074d760fb93e6972f79a8d",
-      "from": "0x008fa8cbc4710fac5df02484bc6b3c22d7a41ec3",
-      "block": 50
-    },
-    "approve": {
-      "hash": "0x05925eef6938cfc2e6c487d45bef65f62096918c1ab074fc208c309424e5cb19",
-      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
-      "block": 51
-    },
-    "buy": {
-      "hash": "0x545c5d4527df56263c6b5208bf1dee1f57ca2ebd7b8307e5f08b34c913c5f0d7",
-      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+      "hash": "0x0efcf35c3b39736b4689a60b761d4f432e406dcb77ca78d90db275a6c4190cd5",
+      "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
       "block": 52
     },
-    "listCar": {
-      "hash": "0x5dfcbc0f2ff6627d227bbd028f0349a9df22b746e412cd36e1d46d640436ec97",
-      "from": "0x008fa8cbc4710fac5df02484bc6b3c22d7a41ec3",
-      "block": 63
+    "approve": {
+      "hash": "0x4b874608bc1a528be4efcaab555821d73df4a881f1581f9ad43a5ecd8d64b0bc",
+      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "block": 53
     },
-    "carApproval": {
-      "hash": "0xbddee4c54dc83cf1896134ee8849e7c5c71bab841cb74924a80bd12b931da49b",
-      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+    "buy": {
+      "hash": "0x672b1cad2a9fe5ad3013bc070d53461e9b8b038195d046ef9d98a436bca771ab",
+      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "block": 54
+    },
+    "listCar": {
+      "hash": "0xb9dacbe3be1aa3476bc494ce51966e9a2c3d0d7697309adfad59c35790e57846",
+      "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
       "block": 65
     },
+    "carApproval": {
+      "hash": "0x141410391e76925b608bdcbb1a686f46697d6bdd26f15d85770bb7c16aeb5509",
+      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "block": 67
+    },
     "buyCar": {
-      "hash": "0xf682c49a7b1913e27a52a1176691562706d111a82ab72774137a2a7ca270ad14",
-      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
-      "block": 66
+      "hash": "0x0edd690d773adc0f043a338ab7b416849354a7506a6c5b424e8efbd6d2ac89cb",
+      "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+      "block": 68
     }
   },
   "browserChecks": [
@@ -59,42 +59,218 @@
     "所选钱包锁定后退出签名状态，回到访客"
   ],
   "multiplayerScreens": {
-    "room": "BG8NNL",
+    "room": "3SA2FG",
     "drivers": [
       {
-        "address": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
-        "opponent": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
+        "address": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
+        "opponent": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
         "speedKmh": 11,
         "reconnected": false,
+        "paintApplied": 6,
+        "stickerApplied": 5,
         "prize": 0,
         "rank": "P6 / 8",
-        "race": "#result=0xddf189002fe5ac5f5b62e8a36a432da6123e75334bb6881c23cb9df9c72f34c9"
+        "race": "#result=0xb2138012f69e33d7a4d9a601389ebd8483307174673798dbeb2c433c8666a769",
+        "paintReceipt": {
+          "hash": "0xa6fd29347341be683c0be21177dab4aa86cb7773a233f0e95925077e27a70117",
+          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
+          "block": 85
+        },
+        "caseReceipt": {
+          "hash": "0xb66b2b26b2c09f22eb5bd4848b180b4f156d6be4364ac564f387618cb418ebbd",
+          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
+          "block": 82
+        },
+        "stickerReceipt": {
+          "hash": "0x22d13e0c6493bc133234180d540e61e5ffbdcb97b116936ffe6afc549acca0a4",
+          "from": "0xe9cac3a72f23afd101ba1e61eb79e42ad46b70f9",
+          "block": 87
+        }
       },
       {
-        "address": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
-        "opponent": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
+        "address": "0x9B2731858C5edA08a5a98290Da1652D23c23EBE4",
+        "opponent": "0xE9CAC3A72f23afD101Ba1e61eb79e42ad46B70f9",
         "speedKmh": 12,
         "reconnected": true,
+        "paintApplied": 3,
+        "stickerApplied": 14,
         "prize": 22,
         "rank": "P7 / 8",
-        "race": "#result=0xddf189002fe5ac5f5b62e8a36a432da6123e75334bb6881c23cb9df9c72f34c9"
+        "race": "#result=0xb2138012f69e33d7a4d9a601389ebd8483307174673798dbeb2c433c8666a769",
+        "paintReceipt": {
+          "hash": "0x0b35cebad147bee1a8818bbc8ea90340a1df070e36e630e2696d09ff1fc7d4b0",
+          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+          "block": 84
+        },
+        "caseReceipt": {
+          "hash": "0x9845a254055d41b988c543d5f970d43131131aabe264e545049078fab5171b32",
+          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+          "block": 83
+        },
+        "stickerReceipt": {
+          "hash": "0xd9c7b8646bfd3246f65e94f97df58e1b73b1aa6f2994862d5e84ff0c91f36279",
+          "from": "0x9b2731858c5eda08a5a98290da1652d23c23ebe4",
+          "block": 86
+        }
       }
     ],
     "provider": "Chrome EIP-6963 测试注入，各自使用独立测试密钥签名"
   },
+  "stickerPreviews": [
+    {
+      "type": "gt",
+      "design": 1,
+      "renderer": "webgl2",
+      "changedPixels": 278,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 2,
+      "renderer": "webgl2",
+      "changedPixels": 398,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 3,
+      "renderer": "webgl2",
+      "changedPixels": 230,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 4,
+      "renderer": "webgl2",
+      "changedPixels": 189,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 5,
+      "renderer": "webgl2",
+      "changedPixels": 294,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 6,
+      "renderer": "webgl2",
+      "changedPixels": 309,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 7,
+      "renderer": "webgl2",
+      "changedPixels": 270,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 8,
+      "renderer": "webgl2",
+      "changedPixels": 166,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 9,
+      "renderer": "webgl2",
+      "changedPixels": 206,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 10,
+      "renderer": "webgl2",
+      "changedPixels": 380,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 11,
+      "renderer": "webgl2",
+      "changedPixels": 258,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 12,
+      "renderer": "webgl2",
+      "changedPixels": 175,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 13,
+      "renderer": "webgl2",
+      "changedPixels": 294,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 14,
+      "renderer": "webgl2",
+      "changedPixels": 364,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 15,
+      "renderer": "webgl2",
+      "changedPixels": 250,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 16,
+      "renderer": "webgl2",
+      "changedPixels": 167,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "gt",
+      "design": 17,
+      "renderer": "webgl2",
+      "changedPixels": 270,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "rally",
+      "design": 18,
+      "renderer": "webgl2",
+      "changedPixels": 353,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "classic",
+      "design": 19,
+      "renderer": "webgl2",
+      "changedPixels": 319,
+      "restoredPixelDifference": 0
+    },
+    {
+      "type": "prototype",
+      "design": 20,
+      "renderer": "webgl2",
+      "changedPixels": 201,
+      "restoredPixelDifference": 0
+    }
+  ],
   "funding": {
-    "recipient": "0x0e15A1265b90F2B05F4381bc80F55d0afA588dCB",
+    "recipient": "0x3fcB81109B53ceF7f414869BE70b0B5dE212516B",
     "from": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
     "ether": "0.05",
     "CR": "500",
     "transfers": [
       {
-        "hash": "0xea6e29d090844d743c3d0e3e6925ed47bd95254080eba3232f8ba1ba098b15bd",
-        "block": 67
+        "hash": "0x58c7df7858fcd697dcdf4655adc9147e710a1d00df363c0302e6a8446e8dbf72",
+        "block": 69
       },
       {
-        "hash": "0xe259ad7c82d0c85cba05e1c9252fb7258b6ba2b9a3e2adf97ebb4cf627cb3483",
-        "block": 68
+        "hash": "0x8dbf3834b7a853c62a5de6afabccb732edd1023e858ec987261f62f27c093c90",
+        "block": 70
       }
     ],
     "repeatTransfers": 0,

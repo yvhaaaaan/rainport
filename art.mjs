@@ -87,10 +87,10 @@ function fallbackPaint(canvas,r,ghost,attract=false){
  if(r&&!attract){const rivals=r.opponents??r.bots.map((b,i)=>{const time=Math.max(0,t-(r.rivalDelay?.[i]||0));return {d:botD(time,b,course.id),x:botX(time,b,i),appearance:fleetAppearance(i,r.physicsVersion)}});
   const colors=[0xe3ab66,0x9baeb4,0xa85645,0x768572,0xb5b5a5,0x9c839b,0x82aaa9];
   const cars=rivals.map((driver,i)=>({...driver,c:'#'+colors[i].toString(16),appearance:opponentAppearance(driver,colors[i])}));
-  if(ghost)cars.push({...ghost,c:'#78e6db',appearance:ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType),g:1});
+  if(ghost)cars.push({...ghost,c:'#78e6db',appearance:ghost.appearance||carAppearance(ghost.config,ghost.spec,ghost.carType,ghost.paint,ghost.sticker),g:1});
   cars.filter(v=>v.d>d-2&&v.d-d<420).sort((a,b)=>b.d-a.d).forEach(v=>{const q=project(Math.max(0,v.d-d+8));car(q.x+q.wide*v.x*.8,q.y-8,q.s*.93,v.c,v.g?.47:1,false,v.appearance,v.nitroActive)});
  }
- const appearance=carAppearance(r?.config,r?.spec,r?.carType);
+ const appearance=carAppearance(r?.config,r?.spec,r?.carType,r?.paint,r?.sticker);
  canvas.dataset.carType=appearance.carType;
  car(attract?655:450+x*36,attract?396:415,attract?1.8:1.15,liveryColor(appearance),1,true,appearance,r?.nitroActive);
  for(let i=0;i<Math.ceil(42*wet);i++){const yy=(hash(i+90)*h+t*(70+i%6*17))%h,xx=(hash(i+2)*w+t*42)%w;line([[xx,yy],[xx-3,yy+8]],'rgba(202,228,231,'+(.16*wet)+')',1)}

@@ -4,6 +4,7 @@ import {rallyChassis} from './car-bodywork.mjs';
 import {classicChassis} from './classic-bodywork.mjs';
 import {prototypeChassis} from './prototype-bodywork.mjs';
 import {normalizeCarType} from './car-types.mjs';
+import {createCarStickers} from './car-stickers.mjs';
 import {carFixtures} from './car-appearance.mjs';
 import {raceCabin} from './car-cabin.mjs';
 import {sculptGtBody,gtRearBodywork} from './gt-bodywork.mjs';
@@ -255,7 +256,7 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
   const detailed=player||studio||ghost;
   const chassis=mesh(detailed?'Chassis':'rival',pivot);
   const components=new T.Group();pivot.add(components);
-  let wingMesh,engineMesh,plate,windows,interior,doorNumbers;
+  let wingMesh,engineMesh,plate,windows,interior,doorNumbers,stickers;
   function prepareComponents(){
     if(wingMesh)return;
     for(const side of [-1,1])for(const front of [true,false]){
@@ -349,7 +350,7 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     }
   }
   function setAppearance(next){
-    const key=next?[next.carType??'gt',next.chassisId,next.plate,next.color,...(next.spec??[]),...(next.partVariants??[])].join('/'):'fleet';
+    const key=next?[next.carType??'gt',next.chassisId,next.plate,next.color,next.sticker??0,...(next.spec??[]),...(next.partVariants??[])].join('/'):'fleet';
     if(key===appearanceKey)return;
     appearanceKey=key;
     paint.value.set(next?.color??color);
@@ -370,6 +371,8 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     if(!chassis.geometry.boundingBox)chassis.geometry.computeBoundingBox();
     object.userData.roofHeight=chassis.geometry.boundingBox.max.y;
     gtTrim.visible=type==='gt';
+    if(next?.sticker&&!stickers){stickers=createCarStickers(T,ghost);components.add(stickers.group);}
+    stickers?.set(type,next?.sticker??0);
     if(type==='rally'&&!doorNumbers){doorNumbers=rallyDoorNumbers(T,ghost);components.add(doorNumbers.group);}
     if(doorNumbers){
       doorNumbers.group.visible=type==='rally';
@@ -437,7 +440,7 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     }
   }
   return {object,update,setAppearance,dispose(){
-    plate?.dispose();doorNumbers?.dispose();
+    plate?.dispose();doorNumbers?.dispose();stickers?.dispose();
     for(const m of ownedMaterials)m.dispose();
     for(const g of ownedGeometry)g.dispose();
   }};

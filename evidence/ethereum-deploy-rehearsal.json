@@ -2,76 +2,86 @@
   "network": "隔离 Ganache，链 ID 11155111；本机模拟订阅协调器，未向公共网络广播",
   "checks": [
     "缺少专用签名密钥时部署被拒绝，未消耗部署者交易序号",
-    "实际运行 --broadcast 部署和绑定 3 份合约；两位收件人各获 10,000 CR 与 4 个 NFT，未代替玩家授权",
+    "隔离节点实跑部署和绑定五份合约，车漆和贴纸合约绑定原资产合约，两位收件人各获 10,000 CR 与四个 NFT",
     "相同目录与参数再次 --broadcast 从回执恢复，未发生新部署、重复加订阅或重复发放",
     "部署后的实际 Archive.draw 经已注册适配器请求订阅，链上返回请求编号 1 与待回调状态",
     "外部 RPC 模式可用部署清单只读查看 8 件资产，未配置裁判私钥时无法通过演示账户代签"
   ],
   "contracts": {
-    "Archive": "0x5eA3F79C9E28c75458B25A3BE7c3AD09a1c08Ef6",
-    "Credits": "0x386573B0Ff4f9359Ab9471475D3ef9f41E2183d7",
-    "RainportVRF": "0x891A9a5c1A37C2293BB9ED04E409F5db43d3D2F3"
+    "Archive": "0xC537dF7F32D40768c4EF62aF51fA9E61fDF27D97",
+    "Credits": "0x2E88B5E00d01DAB778252d9AE52Da7fcC02e1856",
+    "RainportVRF": "0xD4C553d5795aE0c196263a5f15842fF6bEf285E3",
+    "PaintShop": "0x2Fd98c792fc1b4941518c78C947F2F85BbaD95C0",
+    "StickerCases": "0x9742762b11c9aba1C65c4C86E38F34156e31B0a6"
   },
   "receipts": {
     "Credits": {
-      "hash": "0x8f26aa0036460198028aa095d9f2f22c0a20ba68b6942316887b9c113f21544f",
-      "block": 72
+      "hash": "0x5a52fff3352ad04645a714c16fea0845daed75a2488acd70cb6e5a0037fc5fad",
+      "block": 90
     },
     "RainportVRF": {
-      "hash": "0x37238ff5f07392a0b9b3a1485c4bd6063b5c1536e77771cbfc347efece26f28b",
-      "block": 81
+      "hash": "0x79e35dfa3bf85d44f221f91c309388b452be2196aaaa32e6aa1f4f8d636b563d",
+      "block": 95
     },
     "Archive": {
-      "hash": "0xd599398934b758b4caa8cb874c23c7f17a10dbe3f8f3d4452556c06ab3d85a38",
-      "block": 89
+      "hash": "0x0122d60734686ed25ed19e77411a8dfdbba8704861bfd552b131390767e1c4ad",
+      "block": 103
+    },
+    "PaintShop": {
+      "hash": "0x58b5303f1e48717b7f9ac6b3973b1d446412f6db1a380ab8270907c5f6d5e2fa",
+      "block": 111
+    },
+    "StickerCases": {
+      "hash": "0x31069b670a82466cc34488b0e8d3d4b212bec20632bb7c52dc27e360e0b422f5",
+      "block": 119
     },
     "bindArchive": {
-      "hash": "0x548813c5184a575448f8952f453a523a4e24c8f356126ddfa07500768cd559fc",
-      "block": 97
+      "hash": "0x35e1f4b52d8b2ff25f7969921565c935c24cd355d9249545781ede3436740797",
+      "block": 124
     },
     "addConsumer": {
-      "hash": "0x8eb8f62cad10cebf586dc852b5ef4e56721ec801adfbdad1d459add0f0106367",
-      "block": 105
+      "hash": "0x5c3f15b497535ceb9b783efc8e2590ee4bce9e48fe31687003f7b697d8a5ff27",
+      "block": 132
     },
-    "seed-0xBa0455D596B37D4b6D3cD056C9Eb1F145Ed91f36-0": {
-      "hash": "0x44d2487b4fbe88385161dce3a8a489cc6653eda68549810482351700c2816f21",
-      "block": 114
+    "seed-0xAf32151c8B895d928d9C4b3cE2090Dc7b4234273-0": {
+      "hash": "0xef1472a98c600965b684c226bd64a4fc43d2a1762fc344ffa73c6177efba3362",
+      "block": 140
     },
-    "seed-0xBa0455D596B37D4b6D3cD056C9Eb1F145Ed91f36-1": {
-      "hash": "0x62ff9e925b3d9da1d1fa955c9993692b7d915861ab5d4210679fe22b58da7df1",
-      "block": 122
+    "seed-0xAf32151c8B895d928d9C4b3cE2090Dc7b4234273-1": {
+      "hash": "0x10b6d31a56b4b2d84514f78cdada874c426fd069c92e0fbae4303b65ed387a20",
+      "block": 148
     },
-    "seed-0xBa0455D596B37D4b6D3cD056C9Eb1F145Ed91f36-4": {
-      "hash": "0x75e4c28359a2fcdd5b8bcaede5ab852537011e1f709cc202de5bc574acae0e0c",
-      "block": 130
+    "seed-0xAf32151c8B895d928d9C4b3cE2090Dc7b4234273-4": {
+      "hash": "0x67502ef464dd1b8375d41c62abc452df58984550a293d557132687d1dbf6f08b",
+      "block": 157
     },
-    "seed-0xBa0455D596B37D4b6D3cD056C9Eb1F145Ed91f36-5": {
-      "hash": "0x7fff4dae270513561e7dd1d2b3c7edf2fff259bc676a961c5b18dbb32e6f8790",
-      "block": 138
+    "seed-0xAf32151c8B895d928d9C4b3cE2090Dc7b4234273-5": {
+      "hash": "0x12a7fdfbb5c137fe7f334738c020985b96a60a7241d5abd900ee7fef0b2750bc",
+      "block": 165
     },
-    "seed-0xFa65975bC7A3139013b711F4c61c40DB8bc234d9-0": {
-      "hash": "0xf3f7ab59ed7ef05d7581d7673772674fa6a3991e1ea70db9ca0b5d84044cf5ef",
-      "block": 147
+    "seed-0xc2F0A8468FE3050225e2b7bADCA82d8524216B53-0": {
+      "hash": "0xe7881f6b54933af23cd24046220f0f29340dd21d733f42b4a75f56b24f6de763",
+      "block": 173
     },
-    "seed-0xFa65975bC7A3139013b711F4c61c40DB8bc234d9-1": {
-      "hash": "0x5b7297e899924927c658be1d2777bb9a6b035d34136a2cfed7189b69555fbe07",
-      "block": 155
+    "seed-0xc2F0A8468FE3050225e2b7bADCA82d8524216B53-1": {
+      "hash": "0xe951bb11cd4435b01fb3e1182f014d61596e49596479a416e3f509c1e8751dcb",
+      "block": 181
     },
-    "seed-0xFa65975bC7A3139013b711F4c61c40DB8bc234d9-4": {
-      "hash": "0xadeefb035ac8d41b2d4709890a5dfb715ef63a91789ebc956c8251e906999d10",
-      "block": 163
+    "seed-0xc2F0A8468FE3050225e2b7bADCA82d8524216B53-4": {
+      "hash": "0x8beb2498f4549916d977b01c96872254897fcee5712a61aaa84ec0d49f7fd6dc",
+      "block": 190
     },
-    "seed-0xFa65975bC7A3139013b711F4c61c40DB8bc234d9-5": {
-      "hash": "0x2bcc2a2a3f45a9425450934e93964739d62ad5c249f8a3715406b32c33bc05f9",
-      "block": 171
+    "seed-0xc2F0A8468FE3050225e2b7bADCA82d8524216B53-5": {
+      "hash": "0x60120dd60be369dd372241fd67ceedb4c845ce0dcc27cfcc2027aace00bbc1a4",
+      "block": 198
     },
     "seal": {
-      "hash": "0x7e553e7993b2ae294f5a4ccf21d299abc4a35945f1dfec54e50788de7998ea87",
-      "block": 180
+      "hash": "0x955080df43dd253f717ef19488313d43409dfa266b4032b0686d6bf06beeb76c",
+      "block": 206
     },
     "request": {
-      "hash": "0x7be805cda9e49f88fe79f773046fe7991d26e95a2c68bb646c41cda66093a423",
-      "block": 223
+      "hash": "0xa1cdd3913f274eca941166828cc8f64cfde0d1e48f84583d6eecdf6f3e05a395",
+      "block": 258
     }
   }
 }

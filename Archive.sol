@@ -404,3 +404,174 @@ contract Archive is ERC721, ReentrancyGuard {
         emit Reward(r,d,e,g.prize);return g.prize;
     }
 }
+
+abstract contract RaceCosmetics {
+    Archive public immutable archive;
+    constructor(Archive registry) { archive = registry; }
+
+    function drawCosmetic(bytes32 raceId, address driver, string memory domain, uint8 count) internal view returns (uint8) {
+        require(archive.race(raceId, driver).stage == 3, "FinishFirst");
+        (,,bool ready,uint256 word) = archive.rewardRandomness(raceId, driver);
+        require(ready, "RandomnessPending");
+        return 1 + uint8(uint256(keccak256(abi.encode(domain, raceId, driver, word))) % count);
+    }
+
+    function checkChassis(uint256 chassis) internal view {
+        require(archive.ownerOf(chassis) == msg.sender, "NotOwner");
+        Archive.Asset memory car = archive.asset(chassis);
+        require(car.model == 0 && car.lockId == 0 && archive.busyUntil(chassis) <= block.timestamp, "CarUnavailable");
+    }
+}
+
+contract PaintShop is RaceCosmetics {
+    uint8 public constant COLORS = 6;
+    mapping(bytes32 => mapping(address => uint8)) public racePaint;
+    mapping(address => uint256) public palette;
+    mapping(uint256 => uint8) public chassisPaint;
+    mapping(address => uint8) public loanerPaint;
+
+    event PaintAwarded(bytes32 indexed raceId, address indexed driver, uint8 color);
+    event Painted(address indexed driver, uint256 indexed chassis, uint8 color);
+
+    constructor(Archive registry) RaceCosmetics(registry) {}
+
+    function awardPaint(bytes32 raceId, address driver) external returns (uint8 color) {
+        color = racePaint[raceId][driver];
+        if (color != 0) return color;
+        color = drawCosmetic(raceId, driver, "RAINPORT_PAINT_V1", COLORS);
+        racePaint[raceId][driver] = color;
+        palette[driver] |= uint256(1) << color;
+        emit PaintAwarded(raceId, driver, color);
+    }
+
+    function applyPaint(uint256 chassis, uint8 color) external {
+        require(color <= COLORS && (color == 0 || (palette[msg.sender] & (uint256(1) << color)) != 0), "PaintLocked");
+        if (chassis == 0) {
+            loanerPaint[msg.sender] = color;
+        } else {
+            checkChassis(chassis);
+            chassisPaint[chassis] = color;
+        }
+        emit Painted(msg.sender, chassis, color);
+    }
+}
+
+contract StickerShop is RaceCosmetics {
+    uint8 public constant DESIGNS = 4;
+    mapping(bytes32 => mapping(address => uint8)) public raceSticker;
+    mapping(address => uint256) public collection;
+    mapping(uint256 => uint8) public chassisSticker;
+    mapping(address => uint8) public loanerSticker;
+    event StickerAwarded(bytes32 indexed raceId, address indexed driver, uint8 design);
+    event StickerApplied(address indexed driver, uint256 indexed chassis, uint8 design);
+
+    constructor(Archive registry) RaceCosmetics(registry) {}
+
+    function awardSticker(bytes32 raceId, address driver) external returns (uint8 design) {
+        design = raceSticker[raceId][driver];
+        if (design != 0) return design;
+        design = drawCosmetic(raceId, driver, "RAINPORT_STICKER_V1", DESIGNS);
+        raceSticker[raceId][driver] = design;
+        collection[driver] |= uint256(1) << design;
+        emit StickerAwarded(raceId, driver, design);
+    }
+
+    function applySticker(uint256 chassis, uint8 design) external {
+        require(design <= DESIGNS && (design == 0 || (collection[msg.sender] & (uint256(1) << design)) != 0), "StickerLocked");
+        if (chassis == 0) loanerSticker[msg.sender] = design;
+        else {
+            checkChassis(chassis);
+            chassisSticker[chassis] = design;
+        }
+        emit StickerApplied(msg.sender, chassis, design);
+    }
+}
+
+
+contract StickerCases is RaceCosmetics {
+    uint8 public constant DESIGNS = 20;
+    enum Status { Unsettled, Missed, Sealed, Opened }
+    mapping(bytes32 => mapping(address => Status)) public caseState;
+    mapping(bytes32 => mapping(address => uint8)) public raceSticker;
+    mapping(address => uint256) public collection;
+    mapping(uint256 => uint8) public chassisSticker;
+    mapping(address => uint8) public loanerSticker;
+    mapping(address => bool) public hasFinished;
+    mapping(address => bytes32[]) private awardedCases;
+
+    // On upgrades the operator copies the four-design ledger at this fixed block.
+    uint256 public immutable migrationBlock;
+    address private immutable installer;
+    bool public ready;
+    event CaseSettled(bytes32 indexed raceId, address indexed driver, bool received);
+    event CaseOpened(bytes32 indexed raceId, address indexed driver, uint8 design);
+    event StickerApplied(address indexed driver, uint256 indexed chassis, uint8 design);
+
+    constructor(Archive registry, bool migrate) RaceCosmetics(registry) {
+        ready = !migrate;
+        migrationBlock = block.number - 1;
+        installer = msg.sender;
+    }
+
+    function importLegacy(address[] calldata drivers,uint256[] calldata masks,uint8[] calldata loaners,
+        uint256[] calldata cars,uint8[] calldata decals) external {
+        require(!ready && msg.sender == installer, "MigrationClosed");
+        require(drivers.length == masks.length && drivers.length == loaners.length && cars.length == decals.length);
+        for (uint i=0;i<drivers.length;i++) {
+            require(masks[i]<=30 && loaners[i]<=4);
+            collection[drivers[i]]=masks[i];
+            loanerSticker[drivers[i]]=loaners[i];
+        }
+        for (uint i=0;i<cars.length;i++) {
+            require(cars[i]!=0 && decals[i]<=4);
+            chassisSticker[cars[i]]=decals[i];
+        }
+    }
+
+    function finishMigration() external {
+        require(!ready && msg.sender == installer, "MigrationClosed");
+        ready=true;
+    }
+
+    function settleCase(bytes32 raceId,address driver) external returns (Status status) {
+        require(ready && msg.sender == archive.referee(), "RefereeOnly");
+        status=caseState[raceId][driver];
+        if(status!=Status.Unsettled) return status;
+        uint8 roll=drawCosmetic(raceId,driver,"RAINPORT_STICKER_CASE_V1",2);
+        bool received=!hasFinished[driver] || roll==1;
+        hasFinished[driver]=true;
+        status=received ? Status.Sealed : Status.Missed;
+        caseState[raceId][driver]=status;
+        if(received) awardedCases[driver].push(raceId);
+        emit CaseSettled(raceId,driver,received);
+    }
+
+    function openStickerCase(bytes32 raceId) external returns (uint8 design) {
+        Status status=caseState[raceId][msg.sender];
+        if(status==Status.Opened) return raceSticker[raceId][msg.sender];
+        require(status==Status.Sealed,"NoStickerCase");
+        design=drawCosmetic(raceId,msg.sender,"RAINPORT_STICKER_CONTENTS_V1",DESIGNS);
+        caseState[raceId][msg.sender]=Status.Opened;
+        raceSticker[raceId][msg.sender]=design;
+        collection[msg.sender] |= uint256(1) << design;
+        emit CaseOpened(raceId,msg.sender,design);
+    }
+
+    function casesOf(address driver,uint offset) external view returns(bytes32[] memory ids,uint8[] memory designs) {
+        bytes32[] storage cases=awardedCases[driver];
+        uint count=offset<cases.length ? cases.length-offset : 0;
+        if(count>64) count=64;
+        ids=new bytes32[](count); designs=new uint8[](count);
+        for(uint i=0;i<count;i++){
+            ids[i]=cases[offset+i];
+            designs[i]=raceSticker[ids[i]][driver];
+        }
+    }
+
+    function applySticker(uint256 chassis,uint8 design) external {
+        require(ready && design<=DESIGNS && (design==0 || (collection[msg.sender] & (uint256(1)<<design))!=0),"StickerLocked");
+        if(chassis==0) loanerSticker[msg.sender]=design;
+        else {checkChassis(chassis); chassisSticker[chassis]=design;}
+        emit StickerApplied(msg.sender,chassis,design);
+    }
+}

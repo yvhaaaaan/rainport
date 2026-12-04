@@ -314,6 +314,21 @@ part-inspector [hidden]{display:none}
 .reward-reel[data-phase="landed"] .reward-card:not(.is-winner) { opacity:.62 }
 .reward-bottom { justify-content:flex-end;padding-block:12px }
 .reward-skip { min-height:42px }
+.paint-studio { display:grid;gap:14px }
+.paint-studio label { display:flex;align-items:center;gap:12px }
+.paint-studio .car-studio { max-height:34vh;background:#bbc2c1 }
+.paint-options { display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px }
+.paint-options button { display:grid;grid-template-columns:21px 1fr;align-items:center;text-align:left;gap:0 7px;padding:7px;background:#172023;color:var(--ink,#eef1e9);border:1px solid #405051;border-radius:4px }
+.paint-options button[aria-pressed=true] { border-color:#ff995e;background:#342921 }
+.paint-options small { grid-column:2;color:#afc0bc }
+.paint-pool { display:flex;gap:8px 14px;flex-wrap:wrap }
+.paint-pool span,.paint-footer,.paint-award { display:flex;align-items:center;gap:10px }
+.paint-options i,.paint-award i,.paint-pool i { display:inline-block;width:20px;height:20px;border:1px solid #ffffff4d;border-radius:50%;background:linear-gradient(145deg,#ffffff6b,transparent 48%,#0005),var(--finish) }
+.paint-options i { grid-row:span 2 }
+.paint-award { margin:12px 0;padding:12px 16px;background:#1d2b2c;border:1px solid #445954;border-radius:5px;flex-wrap:wrap }
+.paint-award h3,.paint-footer p { margin:0 }
+.paint-footer { justify-content:space-between;flex-wrap:wrap }
+.paint-award button { margin-left:auto }
 .multiplayer-room #room-code { color:var(--hot,#ff995e);font:700 1.5rem var(--mono);letter-spacing:.14em;user-select:all }
 .race-actions .peer-list { padding:.35em .65em;background:#10191de6;color:#d9e7e5;font:600 .76rem/1.55 var(--mono);border-radius:4px }
 .peer-list b { color:#9be6d5;white-space:nowrap }
@@ -323,3 +338,31 @@ part-inspector [hidden]{display:none}
   .reward-bottom { padding-block:8px }
   .reward-window { --card-width:clamp(116px,34vw,145px);--card-height:160px }
 }
+
+.sticker-icon { display:block;width:64px;height:auto;flex:none }
+.sticker-options { grid-template-columns:repeat(auto-fit,minmax(114px,1fr)) }
+.sticker-options button { display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px 10px }
+.sticker-options .sticker-icon { width:72px;height:34px;align-self:center }
+.sticker-options small { font-size:.74rem }
+.sticker-pool { display:flex;gap:10px 16px;flex-wrap:wrap }
+.sticker-pool span { display:flex;align-items:center;gap:5px }
+.sticker-pool .sticker-icon { width:41px }
+
+.sticker-options { max-height:clamp(150px,27vh,270px);overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#68867e #202b2e;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));padding:2px }
+.sticker-count { margin:4px 0;color:#bacdc7;font-size:.85rem }
+.crate-award { background:linear-gradient(100deg,#173b39,#1c2d30 68%);border-color:#4b7970 }
+.sticker-crate { width:84px;flex:none }
+.crate-award p,.case-reveal p { margin:4px 0;color:#c1cfc8 }
+.case-inbox { margin:12px 0;padding:12px 16px;border:1px solid #47746e;border-radius:5px;background:#1e3233 }
+.case-inbox summary { cursor:pointer;font-weight:700 }
+.case-reveal { display:grid;justify-items:center;padding:24px 12px;text-align:center;background:radial-gradient(ellipse at center,#32584f,#1d2a2d 72%);margin-bottom:14px }
+.case-reveal .sticker-icon { width:min(250px,70%);margin:14px 0 20px;filter:drop-shadow(0 6px 5px #0006);animation:sticker-reveal .5s ease-out both }
+.case-reveal h2 { margin:4px 0 }
+@keyframes sticker-reveal { from { transform:scale(.72) rotate(-7deg);opacity:0 } to { transform:scale(1);opacity:1 } }
+@media(prefers-reduced-motion:reduce){.case-reveal .sticker-icon{animation:none}}
+
+.reward-card.case-card[data-edition="-1"] { --grade:#8bdec1;--wash:#20473e }
+.reel-case-art { display:grid;place-items:center;min-height:0 }
+.reel-case-art .sticker-crate { width:min(80%,110px);height:100% }
+.reward-card .case-extra { position:absolute;right:4px;top:30%;padding:2px 5px;background:#173e35;color:#b8f0d2;border:1px solid #568b75;border-radius:3px;font-size:.65rem }
+.reward-card.case-card { position:relative }

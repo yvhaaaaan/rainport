@@ -85,11 +85,16 @@ try{
     assert.equal(await credits.balanceOf(w.address),10000n);assert.equal(await credits.allowance(w.address,arc.target),0n);
   }
   const receipts=await Promise.all(hashes.map(hash=>provider.getTransactionReceipt(hash)));
-  assert.equal(hashes.length,14);
+  const paints=new Contract(manifest.PaintShop,['function archive() view returns(address)','function COLORS() view returns(uint8)'],provider);
+  assert.equal(await paints.archive(),manifest.Archive);
+  assert.equal(await paints.COLORS(),6n);
+  const stickers=new Contract(manifest.StickerCases,['function archive() view returns(address)','function DESIGNS() view returns(uint8)'],provider);
+  assert.equal(await stickers.archive(),manifest.Archive);assert.equal(await stickers.DESIGNS(),20n);
+  assert.equal(hashes.length,16);
   assert(receipts.every(tx=>tx?.status===1));
-  report.contracts={Archive:manifest.Archive,Credits:manifest.Credits,RainportVRF:manifest.RainportVRF};
+  report.contracts={Archive:manifest.Archive,Credits:manifest.Credits,RainportVRF:manifest.RainportVRF,PaintShop:manifest.PaintShop,StickerCases:manifest.StickerCases};
   report.receipts=Object.fromEntries(Object.entries(manifest.transactions).map(([label,hash],index)=>[label,{hash,block:receipts[index].blockNumber}]));
-  report.checks.push('实际运行 --broadcast 部署和绑定 3 份合约；两位收件人各获 10,000 CR 与 4 个 NFT，未代替玩家授权');
+  report.checks.push('隔离节点实跑部署和绑定五份合约，车漆和贴纸合约绑定原资产合约，两位收件人各获 10,000 CR 与四个 NFT');
   const after=await provider.getTransactionCount(referee.address);
   await run(env);
   assert.equal(await provider.getTransactionCount(referee.address),after);

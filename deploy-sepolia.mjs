@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url),root=path.dirname(fileURLToPath(imp
 const chainId=11155111;
 const coordinator='0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B';
 const keyHash='0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae';
-const names=['Credits','RainportVRF','Archive'];
+const names=['Credits','RainportVRF','Archive','PaintShop','StickerCases'];
 function compile(){
   const sources=Object.fromEntries(['Archive.sol','RainportVRF.sol'].map(p=>[p,{content:fs.readFileSync(path.join(root,p),'utf8')}]));
   const input={language:'Solidity',sources,settings:{evmVersion:'shanghai',optimizer:{enabled:true,runs:150},viaIR:true,
@@ -89,6 +89,8 @@ async function deploy(){
     const cr=await create('Credits',[recipients]);
     const vrf=await create('RainportVRF',[coordinator,subscription,keyHash,3,false]);
     const arc=await create('Archive',[cr.target,treasury,vrf.target]);
+    const paints=await create('PaintShop',[arc.target]);
+    const stickers=await create('StickerCases',[arc.target,false]);
     await send('bindArchive',()=>vrf.bindArchive.populateTransaction(arc.target));
     if(!subscriptionState.consumers.includes(vrf.target)||progress.steps.addConsumer)
       await send('addConsumer',()=>sub.addConsumer.populateTransaction(subscription,vrf.target));
@@ -96,7 +98,7 @@ async function deploy(){
     for(const address of recipients)for(const model of [0,1,4,5])
       await send('seed-'+address+'-'+model,()=>arc.seed.populateTransaction(address,model,0));
     await send('seal',()=>arc.seal.populateTransaction());
-    const manifest={...options,Credits:cr.target,RainportVRF:vrf.target,Archive:arc.target,
+    const manifest={...options,Credits:cr.target,RainportVRF:vrf.target,Archive:arc.target,PaintShop:paints.target,StickerCases:stickers.target,
       deploymentBlock:progress.steps.Credits.block,fromBlock:progress.steps.Credits.block,compiler:solc.version(),
       transactions:Object.fromEntries(Object.entries(progress.steps).map(([k,v])=>[k,v.hash]))};
     write(path.join(out,'deployment.json'),manifest);

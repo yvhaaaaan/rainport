@@ -49,6 +49,8 @@ export function multiplayerReport(manifest,logs,withdrawals,driver){
   const sectors=[car.sectors[0],rounded(car.sectors[1]-car.sectors[0],3)];
   const replay={config:player.config,inputs:logs[seat].map(([,step,...keys])=>[step*manifest.stepMs/1000,...keys]),
     trace,physicsVersion:manifest.physicsVersion,carType:player.carType,courseId:manifest.courseId,
+    ...(player.paint!==undefined?{paint:player.paint}:{}),
+    ...(player.sticker!==undefined?{sticker:player.sticker}:{}),
     rules:{format:'rainport-multiplayer-v1',manifest,logs,withdrawals}};
   return {...result,sectors,standings,replay,inputCount:logs.reduce((sum,log)=>sum+log.length,0)};
 }
