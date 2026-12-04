@@ -3,14 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 game_port=8790
-data_dir="$PWD/.evm-classroom"
+data_dir="$PWD/.evm-multiplayer"
 log_file="$data_dir/server.log"
 local_url="http://127.0.0.1:$game_port/"
 mkdir -p "$data_dir"
 
 game_ready() {
-  curl --noproxy '*' --fail --silent --max-time 2 "$local_url" |
-    grep -Fq 'id="rainport"'
+  curl --noproxy '*' --fail --silent --max-time 2 -D - -o /dev/null "$local_url" |
+    grep -iq '^x-rainport-mode: ethereum-multiplayer'
 }
 
 (

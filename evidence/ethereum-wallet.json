@@ -1,9 +1,9 @@
 {
   "chainId": 31337,
   "network": "隔离 Ganache，外部 RPC 只读客户端",
-  "seller": "0xe00EeBE90A4c830DEBf388077393231D7003dC32",
-  "buyer": "0x4b06f53c3B12d82DC1aCC735Fe310692F60de43f",
-  "race": "0x1ad98986889d7df03a750a29ac8cd5b359406e61f27849bcbf803c9f2e4c295c",
+  "seller": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
+  "buyer": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
+  "room": "0x5cb5bbfdeba1c46037ed3ecaf9be95a79716298c3bb0e7f8ee247284c52a9e93",
   "asset": 19,
   "car": {
     "ids": [
@@ -12,7 +12,7 @@
       7,
       4
     ],
-    "order": 8,
+    "order": 9,
     "balanceDelta": {
       "buyer": -500,
       "seller": 490,
@@ -21,54 +21,80 @@
   },
   "receipts": {
     "list": {
-      "hash": "0x8a184b6b892b7f925f72f625b889e81912e98198b679ec5a6d4c8b69a9f101e8",
-      "from": "0xe00eebe90a4c830debf388077393231d7003dc32",
-      "block": 51
+      "hash": "0x6383d5aeb372458a419d0698397123df47c99c7840074d760fb93e6972f79a8d",
+      "from": "0x008fa8cbc4710fac5df02484bc6b3c22d7a41ec3",
+      "block": 50
     },
     "approve": {
-      "hash": "0x0b44ce8a594e1a53742a7de1f1ae99ae6ece051d742af0a8dc208e82379647a0",
-      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
-      "block": 52
+      "hash": "0x05925eef6938cfc2e6c487d45bef65f62096918c1ab074fc208c309424e5cb19",
+      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+      "block": 51
     },
     "buy": {
-      "hash": "0x209c62175a90f05775f7537ff3bd064213b10b7d1eaf5a3b5079af5cdd319ee4",
-      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
-      "block": 53
+      "hash": "0x545c5d4527df56263c6b5208bf1dee1f57ca2ebd7b8307e5f08b34c913c5f0d7",
+      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+      "block": 52
     },
     "listCar": {
-      "hash": "0x881cfb81ca12420002e387931d1e671975df76bf12f470a96f25ac59c6c9eae3",
-      "from": "0xe00eebe90a4c830debf388077393231d7003dc32",
-      "block": 64
+      "hash": "0x5dfcbc0f2ff6627d227bbd028f0349a9df22b746e412cd36e1d46d640436ec97",
+      "from": "0x008fa8cbc4710fac5df02484bc6b3c22d7a41ec3",
+      "block": 63
     },
     "carApproval": {
-      "hash": "0xd154c82659c2573ce65406218b254be850830af6b5f0880a8ace6e401e24c6c9",
-      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
-      "block": 66
+      "hash": "0xbddee4c54dc83cf1896134ee8849e7c5c71bab841cb74924a80bd12b931da49b",
+      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+      "block": 65
     },
     "buyCar": {
-      "hash": "0xd7b721f658e83cf66c29b52bc73214f0969cc371ae654499fbc6aff6787750ff",
-      "from": "0x4b06f53c3b12d82dc1acc735fe310692f60de43f",
-      "block": 67
+      "hash": "0xf682c49a7b1913e27a52a1176691562706d111a82ab72774137a2a7ca270ad14",
+      "from": "0xb309ab383f42bff5b2f5ded673f786eeadf2bb7c",
+      "block": 66
     }
   },
   "browserChecks": [
-    "Chrome 注入 EIP-1193 接口，连接独立地址并读取钱包",
+    "Chrome 双钱包注入模拟通过 EIP-6963 选中 MetaMask 接口并读取独立地址",
+    "钱包缺少游戏网络时显示准确的本地 RPC 和链 ID",
     "钱包拒绝签名后授权额度保持 3 CR",
-    "再次签署后回执确认，CR 授权实际归零，刷新后可见"
+    "再次签署后回执确认，CR 授权实际归零，刷新仍读取所选钱包",
+    "所选钱包锁定后退出签名状态，回到访客"
   ],
+  "multiplayerScreens": {
+    "room": "BG8NNL",
+    "drivers": [
+      {
+        "address": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
+        "opponent": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
+        "speedKmh": 11,
+        "reconnected": false,
+        "prize": 0,
+        "rank": "P6 / 8",
+        "race": "#result=0xddf189002fe5ac5f5b62e8a36a432da6123e75334bb6881c23cb9df9c72f34c9"
+      },
+      {
+        "address": "0xb309aB383f42bff5B2F5deD673F786EeaDf2bb7c",
+        "opponent": "0x008Fa8Cbc4710FAc5Df02484bc6b3c22d7A41Ec3",
+        "speedKmh": 12,
+        "reconnected": true,
+        "prize": 22,
+        "rank": "P7 / 8",
+        "race": "#result=0xddf189002fe5ac5f5b62e8a36a432da6123e75334bb6881c23cb9df9c72f34c9"
+      }
+    ],
+    "provider": "Chrome EIP-6963 测试注入，各自使用独立测试密钥签名"
+  },
   "funding": {
-    "recipient": "0xe132A674FFd4fdFC485D3296A62fB222a274f917",
+    "recipient": "0x0e15A1265b90F2B05F4381bc80F55d0afA588dCB",
     "from": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
     "ether": "0.05",
     "CR": "500",
     "transfers": [
       {
-        "hash": "0xd7a9225fd2ffb0fbbde87ccd31b3f69811021442c198877ed1e431064b0ac76c",
-        "block": 68
+        "hash": "0xea6e29d090844d743c3d0e3e6925ed47bd95254080eba3232f8ba1ba098b15bd",
+        "block": 67
       },
       {
-        "hash": "0x8b347715421756df27d2e950be7f81028d2400662a6ff6a845e5b6707409e435",
-        "block": 69
+        "hash": "0xe259ad7c82d0c85cba05e1c9252fb7258b6ba2b9a3e2adf97ebb4cf627cb3483",
+        "block": 68
       }
     ],
     "repeatTransfers": 0,

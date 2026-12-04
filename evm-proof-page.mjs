@@ -1,5 +1,6 @@
 import {ethers} from 'ethers';
 import {archiveResult,digestJSON,loadContent,restoreResult,verifyProof} from './evm-proof.mjs';
+import {multiplayerRulesSource} from './evm-multi-proof.mjs';
 
 export function checkedFiles(dir,id,g,read){
   let files;
@@ -14,8 +15,11 @@ export async function serveProof(req,res,{ledger,dir,records,runs,read}){
   const match=/^\/proof\/(0x[0-9a-f]{64})(?:\/(bundle\.json|rules\.mjs))?$/.exec(url.pathname);
   if(!match){res.writeHead(404);res.end();return;}
   const [,id,file]=match;
-  const record=records.find(r=>r.id===id), run=Object.values(runs).find(r=>r.id===id);
-  const driver=url.searchParams.get('driver')||record?.address||(run&&ledger.wallets[run.driver])||run?.driver;
+  const requested=url.searchParams.get('driver');
+  const record=records.find(r=>r.id===id&&(!requested||r.address.toLowerCase()===requested.toLowerCase()));
+  const run=Object.values(runs).find(r=>r.id===id);
+  const driverInput=requested||record?.address||(run&&ledger.wallets[run.driver])||run?.driver;
+  const driver=ethers.isAddress(driverInput)?ethers.getAddress(driverInput):null;
   if(!ethers.isAddress(driver)){res.writeHead(404);res.end('没有找到这场赛事');return;}
   const g=await ledger.race(id,driver);
   if(![2,3].includes(Number(g.stage))){res.writeHead(404);res.end('成绩尚未确认');return;}
@@ -29,7 +33,9 @@ export async function serveProof(req,res,{ledger,dir,records,runs,read}){
     if(file==='rules.mjs'&&!replay.rules){res.writeHead(404);res.end();return;}
     res.setHeader('Content-Disposition','attachment; filename="'+id+(file==='rules.mjs'?'.rules.mjs':'.json')+'"');
     res.setHeader('Content-Type',file==='rules.mjs'?'application/octet-stream':'application/json; charset=utf-8');
-    res.end(file==='rules.mjs'?loadContent(dir,replay.rules.verifier,'.mjs'):JSON.stringify(bundle));return;
+    const program=()=>replay.rules.format==='rainport-multiplayer-v1'
+      ?multiplayerRulesSource(replay.rules.manifest.verifierHash):loadContent(dir,replay.rules.verifier,'.mjs');
+    res.end(file==='rules.mjs'?program():JSON.stringify(bundle));return;
   }
   let result,failure;
   try{result=await verifyProof(bundle,ledger.provider,bundle.archive,chainId);}catch(e){failure=e.message;}

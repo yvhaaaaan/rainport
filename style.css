@@ -314,6 +314,10 @@ part-inspector [hidden]{display:none}
 .reward-reel[data-phase="landed"] .reward-card:not(.is-winner) { opacity:.62 }
 .reward-bottom { justify-content:flex-end;padding-block:12px }
 .reward-skip { min-height:42px }
+.multiplayer-room #room-code { color:var(--hot,#ff995e);font:700 1.5rem var(--mono);letter-spacing:.14em;user-select:all }
+.race-actions .peer-list { padding:.35em .65em;background:#10191de6;color:#d9e7e5;font:600 .76rem/1.55 var(--mono);border-radius:4px }
+.peer-list b { color:#9be6d5;white-space:nowrap }
+.course-strip .human-dot { background:#72e3cb;height:9px;top:-3px }
 @media (max-width:500px) {
   .reward-top { padding-block:12px }
   .reward-bottom { padding-block:8px }

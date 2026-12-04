@@ -1,5 +1,29 @@
 import {getAddress,hexlify,Interface,toUtf8Bytes} from 'ethers';
 
+const providerRegistries=new WeakMap();
+export async function findMetaMask(browser=globalThis.window){
+ if(!browser)return null;
+ let registry=providerRegistries.get(browser);
+ if(!registry){
+  registry=new Map();
+  providerRegistries.set(browser,registry);
+  browser.addEventListener('eip6963:announceProvider',({detail})=>{
+   if(typeof detail?.provider?.request==='function'&&typeof detail.info?.rdns==='string')
+    registry.set(detail.provider,detail.info.rdns);
+  });
+ }
+ const announced=()=>[...registry].find(([,rdns])=>rdns==='io.metamask')?.[0];
+ browser.dispatchEvent(new browser.Event('eip6963:requestProvider'));
+ const discovered=announced();
+ if(discovered)return discovered;
+ // Some extensions deliver their first announcement asynchronously.
+ await new Promise(resolve=>setTimeout(resolve,160));
+ const legacy=browser.ethereum;
+ const candidates=[...(Array.isArray(legacy?.providers)?legacy.providers:[]),legacy];
+ return announced()??candidates.find(provider=>provider?.isMetaMask===true&&
+  typeof provider.request==='function'&&!registry.has(provider))??null;
+}
+
 const market=new Interface([
  'function fit(uint256 car,uint256 slot,uint256 part)',
  'function list(uint8 kind,uint256 token,uint256 price,uint256 expiry)',
@@ -18,7 +42,14 @@ export async function selectPersonalWallet(provider,network){
  const chain='0x'+Number(network.chainId).toString(16);
  if(BigInt(await walletRequest(provider,'eth_chainId'))!==BigInt(chain)){
   try{await walletRequest(provider,'wallet_switchEthereumChain',[{chainId:chain}])}
-  catch(e){if(e?.code===4902)throw Error('请先在钱包添加网络，链 ID 为 '+network.chainId+(network.localRpcUrl?'，RPC 为 '+network.localRpcUrl:''));throw e}
+  catch(e){
+   if(e?.code===4902||e?.data?.originalError?.code===4902){
+    const error=Error(network.chainId===11155111?'请在钱包开启测试网络并选择 Sepolia':'请在钱包添加网络，链 ID 为 '+network.chainId+(network.localRpcUrl?'，RPC 为 '+network.localRpcUrl:''));
+    error.code='RAINPORT_UNKNOWN_NETWORK';
+    throw error;
+   }
+   throw e;
+  }
  }
  const address=getAddress(accounts[0]);
  await assertWallet(provider,network,address);

@@ -1,19 +1,12 @@
-# 以太坊演示与独立核验
-
-## 在 GitHub Codespaces 中试玩
-
-1. 登录 GitHub，点击[启动《弯道档案》的 Codespace](https://codespaces.new/yvhaaaaan/rainport?quickstart=1)。首次启动会安装依赖、部署独立的以太坊开发链和发放测试库存。
-2. 在编辑器底部选「端口」（Ports），从 `8790 · 弯道档案` 的转发地址打开游戏。页面打开前可用终端运行 `tail -f .evm-classroom/server.log` 查看启动进度。
-3. 在「钱包」切换 A、B、C 即可验证双方成交。云端演示使用该实例内的测试钱包和链。两个人各自创建的 Codespace 具有独立存档，可在同一场课堂演示中通过屏幕共享展示完整流程。
-4. 保持 8790 端口为 **Private**。试玩结束后，在 [Codespaces 列表](https://github.com/codespaces) 停止实例，后续恢复同一 Codespace 可继续使用其存档。
+# 以太坊多人版与独立核验
 
 ## 在同学各自的钱包之间成交
 
-1. Windows 源码版安装依赖后运行 `start-ethereum.cmd`。网页端口为 8790，RPC 端口为 8547。新合约存档位于 `.evm-classroom/`。已有 8787 开发链继续使用 `data/`。
-2. 在浏览器钱包里选择本机网络 `http://127.0.0.1:8547`、链 ID `31337`。游戏「钱包 → 连接个人钱包」会核对账本，再按当前地址读取库存。两名学生宜使用不同浏览器配置和各自生成的测试钱包。
+1. 安装 Node.js 后运行 `start.cmd`。网页端口为 8790，RPC 端口为 8547。多人版合约、房间与回放存放在 `.evm-multiplayer/`。
+2. 用装有 MetaMask 扩展的桌面浏览器打开 8790，在发车区或「钱包」点「连接 MetaMask」。首次使用时，在 MetaMask 手动添加网络「弯道档案本地链」，RPC 地址为 `http://127.0.0.1:8547`，链 ID 为 `31337`，代币符号为 `ETH`。连接后，游戏会核对账本并按当前地址读取库存。两位学生可以使用不同浏览器配置和各自生成的测试钱包。[MetaMask 自定义网络说明](https://support.metamask.io/networks-and-sidechains/managing-networks/verifying-custom-network-information/)
 3. 从课堂节点所在电脑运行 `node fund-local.mjs 学生公开钱包地址`。这会从本地的港务车队把该地址的测试 ETH 补至 0.05、CR 补至 500，并输出回执。也可以直接用借用车比赛，裁判支付领奖交易的 Gas。驾驶登录签名会绑定地址、游戏来源、链和合约。
 4. 卖方可以在市场按编号挂牌获得的部件。买方签名之前能核对编号和金额。首次支付需要在钱包里授权本次 CR 金额，授权充足时购买整车只需签一笔成交交易。钱包页面可撤销剩余额度。拒绝钱包弹窗后可重新核对订单。
-5. 沿用演示钱包 A、B、C 时，由本机节点代签。连接个人钱包时，由浏览器钱包直接向资产合约提交交易。Sepolia 部署将学生接收地址分别配置在部署参数里，可在车库用本人钱包装好初始赛车，再以 500 CR 成交。
+5. 玩家在 MetaMask 中直接签署装配、挂牌与付款交易。房间裁判负责签署发车和结算。借用车的奖励同样发行给签名登录的地址。
 
 可跨电脑访问的公开演示应使用 HTTPS 反向代理，网页服务监听本机回环地址，设置 `RAINPORT_PUBLIC_ORIGIN` 为代理的公开 HTTPS 来源。学生的以太坊钱包自行连接 Sepolia。节点 URL 中的服务商密钥留在服务器环境中。
 
@@ -35,9 +28,9 @@ node verify-sale.mjs http://127.0.0.1:8547 31337 $archive $transactionHash
 node verify-evm.mjs race.json http://127.0.0.1:8547 31337 $archive
 ```
 
-新合约开赛时写入配置、奖池和规则清单的摘要。清单包括物理版本、车型、赛道及验证程序摘要。工具校验部件型号，从驾驶输入重新模拟玩家和七名 AI，逐项对照轨迹、分段、名次和毫秒用时。完成开奖后，还会核对请求编号、链上的随机数与实际发行的部件。历史合约的回放会显示发车时是否锁定了验证程序。核验能验证提交的输入怎样产生赛果，采集按键和接收时间仍由游戏服务负责。
+新合约开赛时写入配置、奖池和规则清单的摘要。清单包括物理版本、车型、赛道及验证程序摘要。工具校验部件型号，按整组真人输入、退赛步数与 AI 规则重演八车比赛，逐项对照轨迹、分段、名次和毫秒用时。完成开奖后，还会核对请求编号、链上的随机数与实际发行的部件。历史合约的回放会显示发车时是否锁定了验证程序。核验能验证提交的输入怎样产生赛果，采集按键和接收时间仍由游戏服务负责。
 
-每场的成绩、回放和当时的验证程序各按 Keccak-256 摘要存入存档下的 `proof-archive/`。设置 `RAINPORT_PROOF_BACKUP` 可同步保留第二份。Windows 课堂启动器默认备份到 `%LOCALAPPDATA%\Rainport\replay-backup`。用于长期展示时，可将该变量设为另一台机器的挂载目录；原文件不可用时，服务会先校验内容摘要再从副本恢复。单场核验包也可以由学生自行留存。历史规则变更后，独立核验应使用与发车摘要对应的源码版本。
+每场的成绩、回放和当时的验证程序各按 Keccak-256 摘要存入存档下的 `proof-archive/`。设置 `RAINPORT_PROOF_BACKUP` 可同步保留第二份。Windows 启动器默认备份到 `%LOCALAPPDATA%\Rainport\replay-backup`。用于长期展示时，可将该变量设为另一台机器的挂载目录；原文件不可用时，服务会先校验内容摘要再从副本恢复。单场核验包也可以由学生自行留存。历史规则变更后，独立核验应使用与发车摘要对应的源码版本。
 
 ## 部署到 Sepolia
 
@@ -66,6 +59,8 @@ npm start
 正式请求在成绩确认后只发起一次。协调器回调只登记随机结果，随后任意地址可完成领奖，NFT 发行给原车手。关闭网页后仍可恢复等待开奖的比赛。课堂本地链默认使用明确标注的模拟随机源，公开测试网部署使用 Chainlink VRF v2.5。[Sepolia 网络](https://ethereum.org/en/developers/docs/networks/#sepolia) · [VRF 官方参数](https://docs.chain.link/vrf/v2-5/supported-networks#ethereum-sepolia-testnet)
 
 ## 已运行的专项验收
+
+- [多人合约与独立奖励](evidence/ethereum-multiplayer-contract.json) · [同场比赛、按车手核验与整车交割](evidence/ethereum-multiplayer-http.json)
 
 - [七项比赛与交易验收](evidence/ethereum-acceptance/checks.json) · [77 笔本地节点原始回执](evidence/ethereum-acceptance/node-receipts.json)
 - [个人钱包验收](evidence/ethereum-wallet.json) · [独立成交验单](evidence/ethereum-independent-sale.json)

@@ -7,11 +7,13 @@ import {build} from 'esbuild';
 import {runInputs} from './evm-rules.mjs';
 import {CURRENT_PHYSICS_VERSION,drop} from './physics.mjs';
 import {courseById} from './courses.mjs';
+import {multiplayerReport} from './evm-multi-proof.mjs';
 
 export const digestJSON=value=>ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(value)));
 export const evidenceABI=[
   'function race(bytes32,address) view returns(tuple(uint8 stage,uint8 rank,uint16 odds,uint16 pool,uint totalMs,uint prize,uint startTime,uint256[4] config,bytes32 configHash,bytes32 summary,bytes32 replay,address rng))',
   'function raceRules(bytes32) view returns(bytes32)',
+  'function multiplayerManifest(bytes32) view returns(bytes32)',
   'function rewardRandomness(bytes32,address) view returns(address sourceAddress,uint256 requestId,bool ready,uint256 word)',
   'function asset(uint256) view returns(tuple(uint8 model,uint8 edition,uint mount,uint lockId,uint256[3] parts,bytes32 origin,address first,uint8 originRank))',
 ];
@@ -79,14 +81,32 @@ export async function verifyProof({archive,chainId,summary,replay},provider,trus
   if(!eq(spec,summary.spec))throw Error('驾驶参数与部件链上型号不一致');
   const commitment=await readRaceRules(contract,summary.id,summary.address);
   const locked=Boolean(commitment&&commitment!==ethers.ZeroHash);
-  if(locked){
+  let result;
+  if(replay.rules?.format==='rainport-multiplayer-v1'){
+    const {manifest,logs,withdrawals}=replay.rules;
+    if(manifest.id!==summary.id||!locked||digestJSON(manifest)!==commitment||
+       commitment!==await contract.multiplayerManifest(summary.id))throw Error('联机发车清单与链上摘要不符');
+    await Promise.all(manifest.players.map(async player=>{
+      const mine=player.id===summary.address;
+      const seat=mine?g:await contract.race(summary.id,player.id);
+      if(!Number(seat.stage)||!eq(seat.config.map(Number),player.config)||seat.pool!==g.pool||seat.odds!==g.odds)
+        throw Error('车手配置与该席位的链上发车记录不符');
+      const models=mine?spec:!player.config[0]?[1,3,5]:
+        await Promise.all(player.config.slice(1).map(async id=>Number((await contract.asset(id)).model)));
+      if(!eq(models,player.spec))throw Error('参赛车手的部件规格与链上型号不符');
+    }));
+    const snapshot=multiplayerReport(manifest,logs,withdrawals,summary.address);
+    if(!eq(snapshot.replay,replay)||!eq(snapshot.sectors,summary.sectors)||!eq(snapshot.standings,summary.standings)||
+       snapshot.totalMs!==Math.round(summary.total*1000)||snapshot.rank!==summary.rank)throw Error('联机回放与独立复算不一致');
+    result={rank:snapshot.rank,totalMs:snapshot.totalMs,sectors:snapshot.sectors,inputCount:snapshot.inputCount};
+  }else if(locked){
     const rules=replay.rules;
     if(!rules||digestJSON(rules)!==commitment||rules.format!=='rainport-solo-v1'||
        rules.physicsVersion!==replay.physicsVersion||rules.carType!==replay.carType||rules.carType!==summary.carType||
        rules.courseId!==replay.courseId||rules.verifier!==(await compiledRules()).hash)
       throw Error('发车时锁定的规则或验证程序不一致，请使用对应版本的核验工具');
   }
-  const result=runInputs(summary,replay);
+  result??=runInputs(summary,replay);
   if(result.totalMs!==Number(g.totalMs)||result.rank!==Number(g.rank))throw Error('链上名次或用时与独立复算不一致');
   let randomness=null;
   if(locked){

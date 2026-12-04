@@ -1,0 +1,112 @@
+{
+  "network": "独立 Ganache 31337，四个本地测试钱包独立签名，双人完赛流程使用加速时钟",
+  "checks": [
+    "两个账户分别签名并建立独立会话，未登录的钱包和演示身份无法进入房间",
+    "同一房间两名真人、六辆 AI 在同一比赛发车；真实区块交易锁定两车配置",
+    "两名车手各自有效完赛并按同场名次结算；复查领奖不增发；按车手地址读取各自回放",
+    "完赛解锁后，两位车手的钱包分别签名挂牌和购买，四件资产同笔过户，买方付 500 CR、卖方收 490 CR",
+    "四个独立地址通过快速匹配进入同一张采石场发车表，四辆借用车与四辆 AI 同场"
+  ],
+  "grid": {
+    "race": "0x51153c2bae2afb0f3dab5d70c653245d6b7b8a932d1185485f25a8714e5c43bc",
+    "carIds": [
+      1,
+      5
+    ],
+    "AI": 6,
+    "receipt": {
+      "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
+      "block": 46,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    }
+  },
+  "results": [
+    {
+      "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "rank": 7,
+      "time": 97.18,
+      "prize": 22,
+      "replaySamples": 390,
+      "proofVerified": true,
+      "receipts": [
+        {
+          "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
+          "block": 46,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0xd4ce7f59417129fc033b7ae43b1e4896b04012074889b074a8aca987ff02e021",
+          "block": 48,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0x828d482cd5334b23f95248adf3a41a2f21ba59913701d6250d78d2d5258e29ff",
+          "block": 49,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        }
+      ]
+    },
+    {
+      "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "rank": 5,
+      "time": 95.893,
+      "prize": 23,
+      "replaySamples": 385,
+      "proofVerified": true,
+      "receipts": [
+        {
+          "hash": "0x9b9ed02f33edaf769c584871299fbf0b5b310bdfd69699ceb3a2c89c60ce1821",
+          "block": 46,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0xac6d9f368fc5ac42c974a80e0dd6f35328676a8dd0461974b84da8ee247d29db",
+          "block": 50,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        },
+        {
+          "hash": "0xb6d56a4d66507d5cfcd5511b3e711493d95238c16352669267d7fe640fee67ce",
+          "block": 51,
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        }
+      ]
+    }
+  ],
+  "sale": {
+    "assets": [
+      1,
+      2,
+      7,
+      4
+    ],
+    "price": 500,
+    "sellerNet": 490,
+    "fee": 10,
+    "listing": {
+      "hash": "0xa096b93e99114de8788ef5e126ec78dfc751cffcaaced84ecf552210733df670",
+      "block": 52,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    "purchase": {
+      "hash": "0x761e787244bb523393209a990af752dcaa484e9d28af645d3362fdd0507066d3",
+      "block": 53,
+      "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+    }
+  },
+  "matchmaking": {
+    "race": "0x339588ca014f465f4937daf95886f575fa505286963b0e776f26d7062350d5e6",
+    "course": "quarry",
+    "players": [
+      "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65"
+    ],
+    "AI": 4,
+    "receipt": {
+      "hash": "0xf50d95de15c627a36434602b8a3932cf9e6efb053ec7090531a4fc8646742b54",
+      "block": 54,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    }
+  }
+}

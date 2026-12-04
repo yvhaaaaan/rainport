@@ -298,16 +298,43 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     function coursePoolCount() external pure returns(uint16){return 3;}
     mapping(bytes32=>bytes32) public raceRules;
+    mapping(bytes32=>bytes32) public multiplayerManifest;
+    mapping(bytes32=>bool) private hasSoloGrid;
+    mapping(bytes32=>uint256) private classifiedRanks;
     event RulesLocked(bytes32 indexed race,address indexed driver,bytes32 manifestHash);
+    event MultiplayerGrid(bytes32 indexed race,bytes32 indexed manifestHash,uint256 driverCount);
     function startVerified(bytes32 r,address d,uint car,uint16 pool,bytes32 manifestHash) external official{
         require(manifestHash!=bytes32(0)&&pool>=1&&pool<=3,"InvalidManifest");
+        _reserveSolo(r);
+        _startVerified(r,d,car,pool,manifestHash);
+    }
+    function startMultiplayer(
+        bytes32 r,address[] calldata drivers,uint256[4][] calldata configurations,uint16 pool,bytes32 manifestHash
+    ) external official{
+        require(r!=0&&manifestHash!=0&&pool>=1&&pool<=3,"InvalidManifest");
+        require(drivers.length>=2&&drivers.length<=4&&drivers.length==configurations.length,"InvalidGrid");
+        require(multiplayerManifest[r]==0&&!hasSoloGrid[r],"RaceAlreadyReserved");
+        multiplayerManifest[r]=manifestHash;
+        for(uint256 i;i<drivers.length;++i){
+            uint256[4] calldata configuration=configurations[i];
+            address driver=drivers[i];
+            _startVerified(r,driver,configuration[0],pool,manifestHash);
+            require(races[entry(r,driver)].configHash==keccak256(abi.encode(configuration,uint16(1),pool)),"GridChanged");
+        }
+        emit MultiplayerGrid(r,manifestHash,drivers.length);
+    }
+    function _reserveSolo(bytes32 r) private{
+        require(multiplayerManifest[r]==0,"RaceAlreadyReserved");
+        hasSoloGrid[r]=true;
+    }
+    function _startVerified(bytes32 r,address d,uint car,uint16 pool,bytes32 manifestHash) private{
         _start(r,d,car,pool);
         raceRules[entry(r,d)]=manifestHash;
         emit RulesLocked(r,d,manifestHash);
     }
-    function start(bytes32 r,address d,uint car) external official{_start(r,d,car,1);}
+    function start(bytes32 r,address d,uint car) external official{_reserveSolo(r);_start(r,d,car,1);}
     function startCourse(bytes32 r,address d,uint car,uint16 pool) external official{
-        require(pool>=1&&pool<=3,"InvalidCourse");_start(r,d,car,pool);
+        require(pool>=1&&pool<=3,"InvalidCourse");_reserveSolo(r);_start(r,d,car,pool);
     }
     function _start(bytes32 r,address d,uint car,uint16 pool) internal{
         bytes32 k=entry(r,d);Race storage g=races[k];require(g.stage==0&&d!=address(0),"AlreadyStarted");
@@ -327,7 +354,13 @@ contract Archive is ERC721, ReentrancyGuard {
     function confirm(bytes32 r,address d,uint8 rank,uint ms,bytes32 summary,bytes32 replay) external official{
         bytes32 k=entry(r,d);Race storage g=races[k];
         require(g.stage==1&&rank>=1&&rank<=8&&ms>0&&ms<=240000,"InvalidResult");
-        require(block.timestamp<=g.startTime+300&&block.timestamp+2>=g.startTime+ms/1000,"InvalidClock");
+        bool multiplayer=multiplayerManifest[r]!=0;
+        require((multiplayer||block.timestamp<=g.startTime+300)&&block.timestamp+2>=g.startTime+ms/1000,"InvalidClock");
+        if(multiplayer){
+            uint256 position=uint256(1)<<(rank-1);
+            require((classifiedRanks[r]&position)==0,"RankAlreadyClassified");
+            classifiedRanks[r]|=position;
+        }
         g.stage=2;g.rank=rank;g.totalMs=ms;g.summary=summary;g.replay=replay;
         if(active[g.config[0]]==k)busyUntil[g.config[0]]=0;
         emit Classified(r,d,rank,ms,summary,replay);

@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if not defined RAINPORT_PROOF_BACKUP set "RAINPORT_PROOF_BACKUP=%LOCALAPPDATA%\Rainport\replay-backup"
 if exist runtime\node.exe (
   set UWS_USE_FALLBACK=1
   runtime\node.exe play.mjs

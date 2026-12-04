@@ -12,14 +12,15 @@ import {COURSES} from './courses.mjs';
 import {compiledRules,newRules,readRaceRules,archiveResult,saveContent,evidenceABI} from './evm-proof.mjs';
 import {runInputs} from './evm-rules.mjs';
 import {serveProof,checkedFiles} from './evm-proof-page.mjs';
+import {createEthereumMultiplayer} from './evm-multiplayer.mjs';
+import {multiplayerLedger} from './evm-multi-ledger.mjs';
+import {replayTraffic} from './evm-multi-proof.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)), require=createRequire(import.meta.url);
-const ledgerName=process.env.RAINPORT_LEDGER||'evm';
-if(!['evm','fabric'].includes(ledgerName))throw Error('RAINPORT_LEDGER 应为 evm 或 fabric');
-const remoteRpc=ledgerName==='evm'&&Boolean(process.env.RAINPORT_RPC_URL);
-const evmDir=path.resolve(process.env.RAINPORT_DATA||path.join(root,remoteRpc?'data-public-evm':'data'));
-export const dir=ledgerName==='fabric'?path.resolve(process.env.RAINPORT_FABRIC_DATA||path.join(root,'data-fabric')):evmDir;
-if(ledgerName==='fabric'&&(dir===evmDir||fs.existsSync(path.join(dir,'contracts.json'))))throw Error('Fabric 需要独立的回放目录，当前目录属于以太坊测试链');
+const ledgerName='evm';
+if(process.env.RAINPORT_LEDGER&&process.env.RAINPORT_LEDGER!=='evm')throw Error('当前游戏使用以太坊多人联机');
+const remoteRpc=Boolean(process.env.RAINPORT_RPC_URL);
+export const dir=path.resolve(process.env.RAINPORT_DATA||path.join(root,remoteRpc?'data-public-evm':'.evm-multiplayer'));
 fs.mkdirSync(dir,{recursive:true});
 const read=(name,fallback)=>fs.existsSync(path.join(dir,name))?JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')):fallback;
 function write(name,value){const dest=path.join(dir,name);fs.writeFileSync(dest+'.tmp',JSON.stringify(value));fs.renameSync(dest+'.tmp',dest)}
@@ -27,14 +28,13 @@ const json=x=>JSON.parse(JSON.stringify(x,(k,v)=>typeof v==='bigint'?v.toString(
 const digest=obj=>ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(obj)));
 // Solidity's uint16 award-pool codes are part of the immutable race grid.
 const contractCourses=Object.values(COURSES).sort((a,b)=>a.poolVersion-b.poolVersion).map(c=>c.id);
-const port=Number(process.env.PORT||(ledgerName==='fabric'?8789:8787));
+const port=Number(process.env.PORT||8790);
 const codespaceName=process.env.CODESPACE_NAME;
 const codespaceDomain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN;
 const codespaceOrigin=ledgerName==='evm'&&!remoteRpc&&process.env.CODESPACES==='true'&&
   /^[a-z0-9-]+$/.test(codespaceName??'')&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(codespaceDomain??'')
   ?new URL('https://'+codespaceName+'-'+port+'.'+codespaceDomain):null;
 const errorsZh={
- SignedDuelRequired:'Fabric 正式赛请从多人联机入口发车，完赛后可单独签名领奖',
  AssetListed:'此编号已有有效卖单，请先撤单',PartMounted:'部件仍装在车上，请先拆下',
  CarRacing:'车辆正在比赛',CarAssembled:'底盘上仍装有部件',
  CarListed:'车辆已挂牌，请先撤单',CarUnavailable:'车辆归属、挂牌或参赛状态不允许此操作',
@@ -47,13 +47,11 @@ const errorsZh={
  ERC20InsufficientBalance:'测试币余额不足',ERC20InsufficientAllowance:'市场测试币额度不足',
  SlotChanged:'槽内配件已更换，请核对最新配置后重新装配'
 };
-function fabricUnavailable(e){return ledgerName==='fabric'&&[4,14].includes(e?.code)}
 function clean(e){
- if(fabricUnavailable(e))return 'Fabric 节点暂不可用，请等节点恢复后重试';
  const reason=e?.reason||e?.info?.error?.data?.reason||e?.revert?.name||e?.shortMessage||e?.message||String(e);
  return errorsZh[reason]||reason;
 }
-async function evmLedger(listen){
+async function evmLedger(listen,seedMarket){
  const {default:solc}=await import('solc');
  let node,provider,manifest,chainId=31337,fromBlock=0;
  const signers={},wallets={};
@@ -69,7 +67,7 @@ async function evmLedger(listen){
  }else{
   const {default:ganache}=await import('ganache');
   const opts={wallet:{mnemonic:'test test test test test test test test test test test junk',totalAccounts:8,defaultBalance:1000},chain:{chainId,hardfork:'shanghai'},database:{dbPath:path.join(dir,'chain')},logging:{quiet:true},miner:{instamine:'eager'}};
-  node=listen?ganache.server(opts):{provider:ganache.provider(opts)};if(listen)await node.listen(Number(process.env.RPC_PORT||8545),'127.0.0.1');
+  node=listen?ganache.server(opts):{provider:ganache.provider(opts)};if(listen)await node.listen(Number(process.env.RPC_PORT||8547),'127.0.0.1');
   provider=new ethers.BrowserProvider(node.provider,undefined,{cacheTimeout:-1});provider.pollingInterval=60;
   for(const [i,name] of ['裁判','A','B','C','港务车队','手续费'].entries()){signers[name]=await provider.getSigner(i);wallets[name]=await signers[name].getAddress()}
  }
@@ -135,6 +133,7 @@ async function evmLedger(listen){
    if(!await arc.genesisClosed())await op('裁判','seal',[]);
    for(const [k,t,p] of [[1,14,58],[1,15,65],[2,18,148],[1,16,115],[2,17,38]])if(!(await arc.asset(t)).lockId)await op('港务车队','list',[k,t,p,expiry()]);
    if(!journal.some(j=>j.fn==='bid'&&j.w==='C'&&j.ok))await op('C','bid',[16,46,expiry()]);
+   if(seedMarket&&!Number((await arc.asset(10)).lockId))await op('港务车队','list',[3,10,500,expiry()]);
    write('seeded.json',true);
  }
  const genesis=await provider.getBlock(0);
@@ -144,7 +143,7 @@ async function evmLedger(listen){
  if(!genesis?.hash||!checkpoint?.hash)throw Error('无法确认节点区块，请检查 RPC');
  const network={chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
   checkpoint:{number:checkpointNumber,hash:checkpoint.hash},
-  localRpcUrl:!remoteRpc&&!codespaceOrigin&&listen?'http://127.0.0.1:'+node.address().port:null,
+  localRpcUrl:!remoteRpc&&listen?'http://127.0.0.1:'+node.address().port:null,
   codespace:Boolean(codespaceOrigin)};
  async function asset(id){
   const [a,owner,busy]=await Promise.all([arc.asset(id),arc.ownerOf(id),arc.busyUntil(id)]);
@@ -227,31 +226,31 @@ async function evmLedger(listen){
  return {node,provider,arc,credits,op,asset,order,race:(id,w)=>arc.race(id,w),events,snapshot,receipt,wallets,addressOf,signers,meta,journal,expiry,courseIds,
   network,async stop(){if(remoteRpc)provider.destroy();else if(listen)await node.close();else await node.provider.disconnect()}};
 }
-export async function launch({listen=true,showcase=true}={}){
- const ledger=ledgerName==='fabric'
-  ?await (await import('./fabric/gateway.mjs')).fabricLedger()
-  :await evmLedger(listen);
- if(ledger.binding){
-  const saved=read('ledger-binding.json',null);
-  if(saved!==null&&saved!==ledger.binding){
-   await ledger.stop();
-   throw Error('Fabric 通道与本地回放目录不匹配，请设置 RAINPORT_FABRIC_DATA 指向该网络的回放目录');
-  }
-  if(saved===null)write('ledger-binding.json',ledger.binding);
- }
+export async function launch({listen=true,showcase=false,seedMarket=listen&&!showcase}={}){
+ const ledger=await evmLedger(listen,seedMarket);
  const {wallets,op,asset,order,race,meta,expiry,journal=[]}=ledger;
- const evidenceContract=ledgerName==='evm'?new ethers.Contract(meta.Archive,evidenceABI,ledger.provider):null;
+ const evidenceContract=new ethers.Contract(meta.Archive,evidenceABI,ledger.provider);
  let supportsRules;
- const addressOf=w=>ledger.addressOf?ledger.addressOf(w):wallets[w];
- const sessions=ledgerName==='evm'?raceSessions(ledger.network.chainId,meta.Archive):null;
+ const addressOf=ledger.addressOf;
+ const sessions=raceSessions(ledger.network.chainId,meta.Archive);
  const runs=read('runs.json',{}),records=read('records.json',[]);
  const saveRuns=()=>write('runs.json',runs);
  let lane=Promise.resolve();
  const atomic=fn=>{const result=lane.then(fn);lane=result.catch(()=>{});return result};
- const duel=ledgerName==='fabric' ? await (await import('./duel-service.mjs')).createDuelService(ledger,dir,atomic) : null;
- const publicOrigin=(duel||remoteRpc)&&process.env.RAINPORT_PUBLIC_ORIGIN ? new URL(process.env.RAINPORT_PUBLIC_ORIGIN) : null;
+ const publicOrigin=remoteRpc&&process.env.RAINPORT_PUBLIC_ORIGIN ? new URL(process.env.RAINPORT_PUBLIC_ORIGIN) : null;
  if(publicOrigin&&publicOrigin.protocol!=='https:')throw Error('联机入口需要 HTTPS');
- let duelClient;
+ const raceRegistry=multiplayerLedger(ledger,dir,records,write);
+ let multi;
+ if(listen){
+  try{await ledger.arc.multiplayerManifest(ethers.ZeroHash);}
+  catch(error){
+   await ledger.stop();
+   if(error.code==='CALL_EXCEPTION')throw Error('当前链使用旧合约，请启动独立的以太坊多人存档或部署新合约');
+   throw error;
+  }
+  multi=await createEthereumMultiplayer({dir,courseIds:ledger.courseIds,asset,
+    open:manifest=>atomic(()=>raceRegistry.open(manifest)),settle:proof=>atomic(()=>raceRegistry.settle(proof))});
+ }
  async function start(w,car,stream=false,carType='gt',courseId){
   if(courseId!==undefined&&!ledger.courseIds.includes(courseId))throw Error('此节点尚未部署所选赛道的奖池');
   const old=runs[w];if(old&&!records.some(v=>v.id===old.id)&&Date.now()-old.ms<240000){
@@ -268,7 +267,6 @@ export async function launch({listen=true,showcase=true}={}){
     if(settled.pendingRandomness)throw Error('上一场的奖励正在等待随机数，请稍后查看结算');
    }else if(stage===1)await op('裁判','abandon',[old.id,addressOf(w)]);
   }
-  if(ledgerName==='fabric')throw Error(errorsZh.SignedDuelRequired);
   const id=ethers.hexlify(crypto.randomBytes(32)),pool=contractCourses.indexOf(courseId)+1;
   const driverAddress=addressOf(w);
   supportsRules??=await readRaceRules(evidenceContract,id,driverAddress)!==null;
@@ -354,16 +352,19 @@ export async function launch({listen=true,showcase=true}={}){
   }
   const record={...summary,prize:Number(g.prize),summaryHash:g.summary,replayHash:g.replay,configHash:g.configHash,tx};records.push(record);write('records.json',records);return record;
  }
- async function replay(id){if(!/^0x[0-9a-f]{64}$/.test(id))throw Error('赛事编号无效');
-  const record=records.find(r=>r.id===id);
-  const driver=record?.address??read(id+'.json',null)?.summary?.address;
+ async function replay(id,address,includeTraffic=false){if(!/^0x[0-9a-f]{64}$/.test(id))throw Error('赛事编号无效');
+  if(address&&!ethers.isAddress(address))throw Error('车手地址无效');
+  const record=records.find(r=>r.id===id&&(!address||r.address===ethers.getAddress(address)));
+  const driver=address?ethers.getAddress(address):record?.address??read(id+'.json',null)?.summary?.address;
   if(!driver)throw Error('回放文件不存在');
   const g=await race(id,driver);
   const v=evidenceContract?checkedFiles(dir,id,g,read):read(id+'.json',null);
   if(!v)throw Error('回放文件不存在');
   const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256[4]','uint16','uint16'],[v.summary.config,v.summary.odds,v.summary.pool]));
   if(v.replay.physicsVersion>=7&&(v.summary.courseId!==contractCourses[Number(g.pool)-1]||v.replay.courseId!==v.summary.courseId))throw Error('回放赛道与链上奖池不符');
-  if(digest(v.summary)!==g.summary||digest(v.replay)!==g.replay||cfg!==g.configHash)throw Error('回放、配置或成绩摘要与链上不符');return v.replay;
+  if(digest(v.summary)!==g.summary||digest(v.replay)!==g.replay||cfg!==g.configHash)throw Error('回放、配置或成绩摘要与链上不符');
+  if(includeTraffic&&v.replay.rules?.format==='rainport-multiplayer-v1')return {...v.replay,traffic:replayTraffic(v.replay,driver)};
+  return v.replay;
  }
  async function state(w){
    let data=await ledger.snapshot(w);
@@ -385,6 +386,12 @@ export async function launch({listen=true,showcase=true}={}){
   if(personal&&w===ethers.ZeroAddress)throw Error('无效的钱包地址');
   if(personal&&route==='walletChallenge')return sessions.challenge(w,origin);
   if(personal&&route==='walletLogin')return sessions.login(w,origin,b.nonce,b.signature);
+  if(route.startsWith('multi/')){
+   if(!personal)throw Error('请连接 MetaMask 后加入房间');
+   if(!multi||!ledger.network.refereeAvailable)throw Error('联机赛事裁判暂未就绪');
+   sessions.require(w,origin,token);
+   return multi.api(route.slice(6),w,b);
+  }
   if((personal||guest)&&route==='tx')throw Error('请在个人钱包中签名并直接向链上提交交易');
   if(guest&&!['state','replay','receipt'].includes(route))throw Error('请先连接个人钱包');
   if(personal&&['start','drive','abandon','finish'].includes(route)){
@@ -395,12 +402,12 @@ export async function launch({listen=true,showcase=true}={}){
   if(route==='start')return atomic(()=>start(w,Number(b.car),b.controlStream===true,b.carType,b.courseId));
   if(route==='drive')return drive(w,b.id,b.keys,b.changes);
   if(route==='finish')return atomic(()=>finish(w,b.id));
-  if(route==='replay')return replay(b.id);
+  if(route==='replay')return replay(b.id,b.address,b.includeTraffic===true);
   if(route==='abandon')return atomic(async()=>{
    const r=runs[w];
    if(r&&r.id===b.id){
     const stage=Number((await race(r.id,addressOf(w))).stage);
-    if(stage===1||(duel&&stage===2)){await op('裁判','abandon',[r.id,addressOf(w)]);delete runs[w];saveRuns()}
+    if(stage===1){await op('裁判','abandon',[r.id,addressOf(w)]);delete runs[w];saveRuns()}
    }
    return {};
   });
@@ -414,9 +421,7 @@ export async function launch({listen=true,showcase=true}={}){
        const car=await asset(b.args[0]);
        if(Number(car.parts[b.args[1]])!==b.expectedSlot)throw Error('槽内配件已更换，请核对最新配置后重新装配');
       }
-      const args=ledgerName==='fabric'&&b.fn==='fit'&&b.expectedSlot!==undefined
-       ?[...b.args,b.expectedSlot]:b.args;
-      const rc=await op(w,b.fn,args,h=>{job.status='已提交';job.hash=h});
+      const rc=await op(w,b.fn,b.args,h=>{job.status='已提交';job.hash=h});
       job.status='已确认';job.block=rc.blockNumber;
      }catch(e){
       job.status=e.pendingTransactionId?'待核对':'失败';
@@ -432,6 +437,7 @@ export async function launch({listen=true,showcase=true}={}){
  if(listen){
   httpd=http.createServer(async(req,res)=>{try{
    res.setHeader('X-Rainport-Ledger',ledgerName);
+   res.setHeader('X-Rainport-Mode','ethereum-multiplayer');
    const host=req.headers.host||'';
    const local=/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
    const browserOrigin=req.headers.origin&&new URL(req.headers.origin);
@@ -440,30 +446,13 @@ export async function launch({listen=true,showcase=true}={}){
    if(!local&&!classroom&&host!==publicOrigin?.host)throw Error('未配置此联机地址');
    if(browserOrigin&&(classroom?browserOrigin.origin!==codespaceOrigin.origin:browserOrigin.host!==host))throw Error('仅接受同源操作');
    if(req.method==='GET'){
-    if(evidenceContract&&req.url.startsWith('/proof/')){
+    if(req.url.startsWith('/proof/')){
      await serveProof(req,res,{ledger,dir,records,runs,read});return;
     }
     if(req.url.split('?',1)[0]==='/practice.html'){
      res.writeHead(302,{Location:'/', 'Cache-Control':'no-store'});res.end();return;
     }
-    if(duel&&['/','/duel','/duel/'].includes(req.url)){
-     res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(root,'duel.html')));return;
-    }
-    if(duel&&req.url==='/duel/client.mjs'){
-     duelClient??=(await import('esbuild')).build({entryPoints:[path.join(root,'duel-ui.mjs')],bundle:true,format:'esm',
-      write:false,target:'es2022',minify:true}).then(result=>result.outputFiles[0].contents).catch(err=>{duelClient=null;throw err});
-     const bytes=await duelClient;res.setHeader('Content-Type','text/javascript; charset=utf-8');res.end(bytes);return;
-    }
-    const rules=duel&&/^\/duel\/verifiers\/([0-9a-f]{64})\.mjs$/.exec(req.url);
-    if(rules){
-     const source=duel.source(rules[1]);
-     if(!source){res.writeHead(404);res.end();return}
-     res.setHeader('Content-Type','text/javascript; charset=utf-8');
-     res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.end(source);return;
-    }
     const files={'/':['index.html','text/html'],'/client.mjs':['client.mjs','text/javascript'],'/physics.mjs':['physics.mjs','text/javascript'],'/art.mjs':['art.mjs','text/javascript'],'/style.css':['style.css','text/css']};
-    if(duel&&local&&!publicOrigin)files['/demo']=['index.html','text/html'];
-    if(duel)files['/duel.css']=['duel.css','text/css'];
     files['/racer-profiles.mjs']=['racer-profiles.mjs','text/javascript'];
     files['/course-racer-profiles.mjs']=['course-racer-profiles.mjs','text/javascript'];
     files['/courses.mjs']=['courses.mjs','text/javascript'];
@@ -477,18 +466,21 @@ export async function launch({listen=true,showcase=true}={}){
     if(selected){res.setHeader('Content-Type',selected[1]+'; charset=utf-8');res.end(fs.readFileSync(path.join(root,selected[0])));return}
    }
    if(req.method!=='POST'||!req.url.startsWith('/api/')||!(req.headers['content-type']||'').startsWith('application/json')){res.writeHead(404);res.end();return}
-   const duelRequest=duel&&req.url.startsWith('/api/duel/');
-   if(duel&&(!local||publicOrigin)&&!duelRequest)throw Error('此联机入口只接受玩家签名身份');
+   const route=req.url.slice(5);
+   if(!['state','walletChallenge','walletLogin','replay','receipt'].includes(route)&&!route.startsWith('multi/')){
+    res.writeHead(404);res.end();return;
+   }
    let body='';for await(const buf of req){body+=buf;if(body.length>16384)throw Error('请求过长')}
    const data=JSON.parse(body);
    const bearer=(req.headers.authorization||'').replace(/^Bearer /,'');
    const origin=(classroom?codespaceOrigin.origin:publicOrigin?.origin)||'http://'+host;
-   const answer=duelRequest?await duel.api(req.url.slice(10),data,bearer):await api(req.url.slice(5),data,bearer,origin);
+   if(data.wallet!=='访客'&&!ethers.isAddress(data.wallet))throw Error('请连接 MetaMask 钱包');
+   const answer=await api(route,data,bearer,origin);
    res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(answer));
-  }catch(e){res.writeHead(fabricUnavailable(e)?503:400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:clean(e)}))}});
+  }catch(e){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:clean(e)}))}});
   await new Promise(resolve=>httpd.listen(port,'127.0.0.1',resolve));console.log('雨港已开放 http://127.0.0.1:'+port);
  }
- if(listen&&!duel&&ledger.network.refereeAvailable){
+ if(listen&&ledger.network.refereeAvailable){
   const retryAfter=new Map();
   steward=setInterval(()=>{for(const [w,r] of Object.entries(runs)){
    if(w==='港务车队'||!r||settling.has(w)||Date.now()<(retryAfter.get(w)||0)||records.some(x=>x.id===r.id))continue;
@@ -501,7 +493,7 @@ export async function launch({listen=true,showcase=true}={}){
    }).catch(e=>{retryAfter.set(w,Date.now()+10000);console.error('赛务',clean(e))}).finally(()=>settling.delete(w));
   }},350);
  }
- if(showcase&&!remoteRpc&&!duel&&!read('showcase.json',false)){
+ if(showcase&&!remoteRpc&&!read('showcase.json',false)){
   const w='港务车队';let working=false;
   timer=setInterval(async()=>{if(working)return;working=true;try{
    let rec=records.find(x=>x.driver===w);
@@ -511,6 +503,10 @@ export async function launch({listen=true,showcase=true}={}){
     write('showcase.json',true);clearInterval(timer)});
   }catch(e){console.error('展车实录',clean(e))}finally{working=false}},180);
  }
- return {...ledger,state,start,finish,drive,replay,runs,records,api,async stop(){duel?.stop();clearInterval(timer);clearInterval(steward);if(httpd)await new Promise(done=>httpd.close(done));await ledger.stop()}};
+ return {...ledger,state,start,finish,drive,replay,runs,records,api,async stop(){
+   multi?.stop();clearInterval(timer);clearInterval(steward);
+   if(httpd)await new Promise(done=>httpd.close(done));
+   await lane;await ledger.stop();
+ }};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))launch().catch(e=>{console.error(e);process.exitCode=1});

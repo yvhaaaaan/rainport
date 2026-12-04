@@ -1,0 +1,72 @@
+{
+  "network": "隔离 Ganache 31337，模拟随机源",
+  "checks": [
+    "一个链上交易锁定同场三位玩家的车辆和规则摘要；配置已变化时整笔回退",
+    "拒绝重复真人名次，允许 AI 占据间隔名次；退出、解锁与恢复结算按钱包独立",
+    "同一场比赛的两位完赛车手可分开结算，奖励归原参赛钱包，重复调用只读已结算的奖品"
+  ],
+  "receipts": {
+    "Credits": {
+      "hash": "0x07a25db49d4fd38c154ce40c4dbb65cefda65d40087a6277d39a8f3f2c96524a",
+      "block": 1,
+      "status": 1
+    },
+    "LocalMockRandom": {
+      "hash": "0x36f19b229a317ea20b6803a949ed6cd6b4113d966a18b3f2157fe7b73577abde",
+      "block": 2,
+      "status": 1
+    },
+    "Archive": {
+      "hash": "0x04a2ce40ae6fa2aaa0d1a924c410a7ea1de97c23f3b733ec0f067ce45cd22113",
+      "block": 3,
+      "status": 1
+    },
+    "rejectedGrid": {
+      "hash": "0x0adeb7b467c5de1d0bda299fc298e13f6ac474e90bc90c13a9d6bf3adb172694",
+      "block": 18,
+      "status": 0
+    },
+    "grid": {
+      "hash": "0xaabfe8800809a89049842ad2439ac095af015717605febe04a9f88a1ba184840",
+      "block": 19,
+      "status": 1
+    },
+    "classifiedA": {
+      "hash": "0xd3efc4933e686e4880e967561b9d8c2dd85b2c1fcbdf21ed8514f606e3c31f62",
+      "block": 21,
+      "status": 1
+    },
+    "quitC": {
+      "hash": "0xb6d0cc125e1b3f3ba605b3ed751f5672c16bd860f51e5f7fbc4f59d3baa65e34",
+      "block": 22,
+      "status": 1
+    },
+    "classifiedB": {
+      "hash": "0x3c1504783af2eb80a41b14b8ae0098b7cd3530b39891d41ebed2408faa724bbe",
+      "block": 24,
+      "status": 1
+    },
+    "settledB": {
+      "hash": "0x3a0c9f82c2467898bce5caa7cbfaa5b4194b57e727c7c731168fb7049a58f967",
+      "block": 25,
+      "status": 1
+    },
+    "settledA": {
+      "hash": "0xf7e7596e6385aea7250b552e636090b632a11419580a2257b1da60ecedd5d741",
+      "block": 26,
+      "status": 1
+    },
+    "retryA": {
+      "hash": "0x197c6dcce516a95c72f66777112293b224199ca2dbdb970824dae44428d44119",
+      "block": 27,
+      "status": 1
+    }
+  },
+  "race": "0x8c8d64f937143ff1dbb890b16d43aeeb6cf828b856db32310bb5f3d75e0765a4",
+  "wallets": [
+    "0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0",
+    "0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b",
+    "0xE11BA2b4D45Eaed5996Cd0823791E0C93114882d"
+  ],
+  "winnerPrize": 9
+}

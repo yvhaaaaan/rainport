@@ -1,11 +1,10 @@
-import {makePrediction} from './driver-sync.mjs';
-import {paymentAllowance,selectPersonalWallet,sendWalletAction,signRaceLogin,visibleWallet} from './ethereum-wallet.mjs';
+import {findMetaMask,paymentAllowance,selectPersonalWallet,sendWalletAction,signRaceLogin,visibleWallet} from './ethereum-wallet.mjs';
 import {bindDriveControls} from './race-controls.mjs';
-import {partDynamics,CURRENT_PHYSICS_VERSION,models,rarity,odds,slot,clamp,newRun,rank,ghostAt,oddsForRank} from './physics.mjs';
+import {partDynamics,models,rarity,odds,slot,clamp,newRun,ghostAt,oddsForRank} from './physics.mjs';
 import {courseById,courseCurve} from './courses.mjs';
 import {coursePicker,coursePoolRows,courseDistance,preferredCourse,rememberCourse} from './course-selection.mjs';
-import {paint, prepareTrack, releaseTrack} from './art.mjs';
-import {carAppearance} from './car-appearance.mjs';
+import {paint, releaseTrack} from './art.mjs';
+import {carAppearance,fleetAppearance} from './car-appearance.mjs';
 import {carTypeName,carTypePicker,preferredCarType,rememberCarType} from './car-selection.mjs';
 import {renderCarPreviews} from './car-preview.mjs';
 import {makeRaceAudio} from './race-audio.mjs';
@@ -23,9 +22,12 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const btn=(s,fn,hot=false,disabled=false)=>{const key=++counter;handlers.set(key,fn);return '<button type="button" data-f="'+key+'" class="'+(hot?'hot':'ghost')+'" '+(disabled?'disabled':'')+'>'+escape(s)+'</button>'};
 const safe=async f=>{try{return await f()}catch(e){notice('操作失败 · '+(e.message||e));return null}};
 root.addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b&&!b.disabled&&handlers.has(+b.dataset.f))safe(handlers.get(+b.dataset.f))});
-let wallet='A';try{wallet=sessionStorage.getItem('rp-wallet')||'A'}catch{}
+let wallet='访客',walletProvider;
+try{
+ const saved=sessionStorage.getItem('rp-wallet');
+ if(/^0x[0-9a-f]{40}$/i.test(saved??''))wallet=saved;
+}catch{}
 const personalWallet=w=>/^0x[0-9a-f]{40}$/i.test(w);
-if(!['A','B','C','访客'].includes(wallet)&&!personalWallet(wallet))wallet='A';
 const walletLabel=w=>personalWallet(w)?w.slice(0,6)+'…'+w.slice(-4):w;
 async function requestApi(route,data,account,token=''){
  let response;
@@ -39,7 +41,7 @@ let raceLogin=null,raceToken='';
 async function loginToRace(account){
  const {nonce,message}=await requestApi('walletChallenge',{},account);
  if(account!==wallet)throw Error('钱包已切换');
- const signature=await signRaceLogin(window.ethereum,state.network,account,message);
+ const signature=await signRaceLogin(walletProvider,state.network,account,message);
  const result=await requestApi('walletLogin',{nonce,signature},account);
  if(account!==wallet)throw Error('钱包已切换');
  raceToken=result.token;
@@ -47,7 +49,7 @@ async function loginToRace(account){
 }
 async function api(route,data={}){
  const account=wallet;
- if(!personalWallet(account)||!['start','finish','drive','abandon'].includes(route))return requestApi(route,data,account);
+ if(!personalWallet(account)||!route.startsWith('multi/'))return requestApi(route,data,account);
  if(!raceToken){try{raceToken=sessionStorage.getItem('rp-login:'+account)||''}catch{}}
  if(raceToken){
   try{return await requestApi(route,data,account,raceToken)}catch(e){if(!e.message.includes('签名登录后参赛'))throw e;raceToken=''}
@@ -60,9 +62,8 @@ async function api(route,data={}){
 }
 let state,page='比赛',tab=1,selectedCar=0,garageCar=0,modelKey=16,current=null,loop=0,anim=0,ghost=null,ghostRec=null,lastResult=null,busy=false;
 const SELL_TAB=4;
-let keys=[0,0,0],driveControls=null,onDriveInput=null;
-const usesFabric=()=>state?.ledger==='fabric';
-const ledgerName=()=>usesFabric()?'Fabric':state?.network?.external?(state.network.chainId===11155111?'Sepolia':'以太坊网络 '+state.network.chainId):'以太坊本地链';
+let keys=[0,0,0,0],driveControls,queuedInputs=[],inputSequence=0,frameAt=0,roomGeneration=0;
+const ledgerName=()=>state?.network?.external?(state.network.chainId===11155111?'Sepolia':'以太坊网络 '+state.network.chainId):'以太坊本地链';
 const cash=x=>Number(x).toLocaleString('zh-CN')+' CR',id=n=>'#'+String(n).padStart(3,'0'), clock=n=>Number.isFinite(n)?Math.floor(n/60)+':'+(n%60).toFixed(3).padStart(6,'0'):'—';
 const A=n=>state.assets.find(a=>a.id===n),mine=()=>state.assets.filter(a=>a.owner===state.address);
 const who=a=>Object.keys(state.wallets).find(k=>state.wallets[k]===a)||a;
@@ -94,7 +95,7 @@ function rememberRaceCar(car){
 }
 function adoptState(next){
  state=next;
- const world=usesFabric()?'fabric/'+state.contracts.chainId:state.contracts.Archive;
+ const world=state.contracts.Archive;
  const key='rp-race-car:'+world+':'+wallet;
  if(carChoiceKey!==key){
   carChoiceKey=key;
@@ -114,18 +115,17 @@ function stat(label,v){return '<div><small>'+label+'</small><b>'+v+'</b></div>'}
 function row(s,actions=''){return '<div class="row"><div>'+s+'</div><div class="flex">'+actions+'</div></div>'}
 function options(cs,sel){return cs.map(c=>'<option '+(c.id===sel?'selected':'')+' value="'+c.id+'">'+raceCarName([c.id])+'</option>').join('')}
 async function reload(){const previous=wallet,next=await api('state');if(previous!==wallet)return;if(next.wallet==='访客'&&next.network?.external)wallet='访客';if(next.wallet===wallet)adoptState(next)}
-// Keep a displayed inventory current when another demo wallet trades in a second tab.
+// Keep inventory current when another player trades.
 let syncing=false;
 async function syncView(){
  if(syncing||!state||current||busy||find('.modal')||document.hidden||
     !['比赛','市场','车库','钱包','展馆'].includes(page)||(page==='比赛'&&!find('#carSelect')))return;
  const seenPage=page,seenWallet=wallet,oldBlock=state.block,oldRecords=state.records.length;
- const active=state.active;
  syncing=true;
  try{
   const next=await api('state');
   if(page!==seenPage||wallet!==seenWallet||next.wallet!==wallet||current||busy||find('.modal'))return;
-  if(next.block>oldBlock||next.records.length!==oldRecords||next.active?.id!==active?.id||next.active?.done!==active?.done){
+  if(next.block>oldBlock||next.records.length!==oldRecords){
    adoptState(next);
    render();
   }
@@ -137,11 +137,11 @@ window.addEventListener('focus',syncView);
 setInterval(syncView,12000);
 function oddsDialog(id){
  const course=courseById(id);
- const source=usesFabric()||state.randomSource&&state.randomSource===state.contracts.LocalMockRandom?'开发模拟随机源':state.randomSource&&state.randomSource===state.contracts.RainportVRF?'Chainlink VRF 可验证随机数':'链上随机源';
+ const source=state.randomSource&&state.randomSource===state.contracts.LocalMockRandom?'开发模拟随机源':state.randomSource&&state.randomSource===state.contracts.RainportVRF?'Chainlink VRF 可验证随机数':'链上随机源';
  modal(course.name+' · 掉率与奖池','<p class="muted">完赛名次决定稀有度概率。同一档内，各型号的抽中机会相同。</p><div class="scroll"><table><tr><th>排名</th>'+['未掉落',...rarity].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+odds.map((r,i)=>'<tr><td>'+['1','2–3','4–5','6–8'][i]+'</td>'+r.map(n=>'<td>'+n/100+'%</td>').join('')+'</tr>').join('')+'</table></div>'+coursePoolRows(course.id)+row('新赛事随机源',escape(source))+(state.randomSource?'<code>'+escape(state.randomSource)+'</code>':''));
 }
-function header(){find('nav').innerHTML=['比赛','车库','展馆','市场','钱包'].map(n=>btn(n,()=>switchPage(n))).join('');Array.from(find('nav').children).forEach((el,i)=>{el.classList.toggle('sel',['比赛','车库','展馆','市场','钱包'][i]===page);el.disabled=!!current});find('.account').textContent=ledgerName()+(usesFabric()?' · 身份 ':' · 钱包 ')+walletLabel(wallet)}
-async function switchPage(p){if(current||busy||switchingCar)return;await reload();if(current||busy||switchingCar)return;closeReward();dismiss();resetWorkshop();page=p;render()}
+function header(){find('nav').innerHTML=['比赛','车库','展馆','市场','钱包'].map(n=>btn(n,()=>switchPage(n))).join('');Array.from(find('nav').children).forEach((el,i)=>{el.classList.toggle('sel',['比赛','车库','展馆','市场','钱包'][i]===page);el.disabled=!!current});find('.account').textContent=ledgerName()+' · 钱包 '+walletLabel(wallet)}
+async function switchPage(p){if(current||busy)return;await reload();if(current||busy)return;closeReward();dismiss();resetWorkshop();page=p;render()}
 function writeRoute(hash=''){
  if(location.hash===hash)return;
  const address=new URL(location.href);address.hash=hash;
@@ -165,26 +165,26 @@ function drawProfile(canvas,course) {
 function lobby(){
  const previous=state.records.filter(r=>r.driver===wallet);
  const last=previous.at(-1);
- const active=state.active,carId=active?.config[0]??selectedCar;
- const course=courseById(active?active.courseId:selectedCourse);
- const type=active?(active.carType??'gt'):setupType(carId);
- const carName=raceCarName([carId],type),blocked=!active&&raceBlock(A(carId));
- const raceAction=usesFabric()?'进入多人联机':active?.pendingRandomness?'查询奖励':active?'继续比赛':wallet==='访客'?'连接钱包参赛':blocked?'选择可用车辆':'进入'+course.name;
+ const carId=selectedCar;
+ const course=courseById(selectedCourse);
+ const type=setupType(carId);
+ const carName=raceCarName([carId],type),blocked=raceBlock(A(carId));
+ const raceAction=wallet==='访客'?'连接 MetaMask':blocked?'选择可用车辆':'多人房间';
  const carOptions='<option value="0">港务借用车</option>'+ownedCars().map(car=>{
-  const reason=car.id===active?.config[0]?'':raceBlock(car);
+  const reason=raceBlock(car);
   return '<option value="'+car.id+'" '+(reason?'disabled':'')+'>'+raceCarName([car.id])+(reason?' · '+reason:'')+'</option>';
  }).join('');
  const controls='<div class="keyguide"><span><kbd>W</kbd><kbd>↑</kbd> 加速</span><span><kbd>S</kbd><kbd>↓</kbd> 刹车</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>Shift</kbd> 氮气</span></div>';
- body.innerHTML=coursePicker(availableCourses(),course.id,!!active)+`<section class="hero" data-course="${course.id}">
+ body.innerHTML=coursePicker(availableCourses(),course.id)+`<section class="hero" data-course="${course.id}">
   <canvas aria-hidden="true"></canvas><div class="hero-image" aria-hidden="true"></div>
   <div class="over"><h1>${course.name}</h1>
   <p>${course.description}</p>
   <div class="hero-metrics">${stat('赛道长度',(course.length/1000).toFixed(2)+' <em>km</em>')}${stat('发车阵容','8 <em>辆</em>')}</div>
-  <p class="lobby-race-car" id="lobby-race-car">${active?'本场':'参赛车辆'} · ${carName}</p>
-  <div class="actions">${btn(raceAction,blocked&&!usesFabric()?showCarPicker:()=>startRace(),true)}${btn('换车',showCarPicker)}${btn('本场奖池',()=>oddsDialog(course.id))}</div></div></section>
+  <p class="lobby-race-car" id="lobby-race-car">参赛车辆 · ${carName}</p>
+  <div class="actions">${btn(raceAction,blocked?showCarPicker:()=>startRace(),true)}${btn('换车',showCarPicker)}${btn('本场奖池',()=>oddsDialog(course.id))}</div></div></section>
   <div class="lobby-grid"><section class="sheet"><div class="sheet-title"><h2>发车准备</h2></div>
-  <label for="carSelect">参赛车辆</label><select id="carSelect" ${active?'disabled':''}>${carOptions}</select>
-  ${carTypePicker('lobby-type',carId,active?.config.slice(1)||A(carId)?.parts||[0,0,0],type,!!active)}
+  <label for="carSelect">参赛车辆</label><select id="carSelect">${carOptions}</select>
+  ${carTypePicker('lobby-type',carId,A(carId)?.parts||[0,0,0],type)}
   <p class="muted loadout" id="loadout"></p>${controls}<div class="actions">${btn('打开装配台',()=>openWorkshop({carId}))}</div></section>
   <section class="sheet"><div class="sheet-title"><h2>赛道分段</h2><small>转向曲线</small></div>
   <canvas class="profile" aria-label="${course.name}转向曲线"></canvas><div class="sector-list">${course.sectors.map((name,i)=>'<span><b>S'+(i+1)+'</b> '+name+' <small>'+courseDistance(i?course.length-course.split:course.split)+'</small></span>').join('')}</div></section></div>
@@ -193,13 +193,12 @@ function lobby(){
   ${previous.length>1?'<details><summary>历史结算</summary>'+previous.slice(0,-1).reverse().map(r=>row(courseById(r.courseId).name+' · 第 '+r.rank+' 名',btn('查看结算 '+clock(r.total),()=>results(r)))).join('')+'</details>':''}`;
  paint(find('.hero canvas'),{courseId:course.id},null,true);drawProfile(find('.profile'),course);
  find('.course-picker').onchange=e=>{
-  if(active||!availableCourses().includes(e.target.value))return;
+  if(!availableCourses().includes(e.target.value))return;
   selectCourse(e.target.value);render();find('.course-picker input:checked').focus({preventScroll:true});
  };
  const select=find('#carSelect');
  select.value=carId;
- if(active&&select.selectedIndex===-1){select.add(new Option(carName,carId));select.value=carId}
- const config=active?.config.slice(1)||A(carId)?.parts;
+ const config=A(carId)?.parts;
  find('#loadout').textContent=blocked||(config&&carId?config.map(t=>badge(A(t))).join(' / '):'E1 港湾引擎 / T1 公路胎 / W1 短尾翼');
  select.onchange=()=>{
   rememberRaceCar(Number(select.value));
@@ -212,176 +211,224 @@ function lobby(){
  };
 }
 function showCarPicker(){
- if(current||busy||switchingCar)return;
- const active=state.active;
- const choice=(car,carId=car?.id||0)=>{
-  const label=raceCarName([carId]),racing=!!active&&carId===active.config[0];
-  const reason=racing?'本场使用':raceBlock(car);
+ if(current||busy)return;
+ const choice=car=>{
+  const carId=car?.id||0,label=raceCarName([carId]),reason=raceBlock(car);
   const order=car?.lock&&state.orders.find(o=>o.id===car.lock);
-  const action=racing?btn('继续比赛',()=>startRace(),true):
-   order?btn('查看订单 '+order.id,()=>details(order)):
-   btn('选择 '+label,()=>pickRaceCar(carId),carId===selectedCar,!!reason);
-  return row('<b>'+label+'</b><br><small>'+escape(reason||(carId?'三个槽位已装齐':'随时可用'))+'</small>',action);
+  const select=order?btn('查看订单 '+order.id,()=>details(order)):btn('选择 '+label,()=>pickRaceCar(carId),carId===selectedCar,!!reason);
+  return row('<b>'+label+'</b><br><small>'+escape(reason||(carId?'三个槽位已装齐':'随时可用'))+'</small>',select);
  };
- const chassis=active?.config[0]??(page==='车库'?garageCar:selectedCar),type=active?(active.carType??'gt'):setupType(chassis);
- modal('选择参赛车辆',(active?'<p>本场使用 '+raceCarName(active.config,type)+'。换车需先确认退赛。</p>':'')+
-  choice(null)+ownedCars().map(car=>choice(car)).join('')+
-  carTypePicker('dialog-type',chassis,active?.config.slice(1)||A(chassis)?.parts||[0,0,0],type));
+ const chassis=page==='车库'?garageCar:selectedCar;
+ modal('选择参赛车辆',choice(null)+ownedCars().map(choice).join('')+
+  carTypePicker('dialog-type',chassis,A(chassis)?.parts||[0,0,0],setupType(chassis)));
  paintPreviews();
- find('.dialog .type-picker').onchange=e=>{
-  const next=e.target.value;
-  const apply=()=>{rememberCarType(carChoiceKey,chassis,next);rememberRaceCar(chassis);page='比赛';render()};
-  if(active)confirmRaceSwitch(active,chassis,apply,next);else apply();
+ find('.dialog .type-picker').onchange=event=>{
+  rememberCarType(carChoiceKey,chassis,event.target.value);rememberRaceCar(chassis);page='比赛';render();
  };
 }
 function pickRaceCar(car){
- const commit=()=>{rememberRaceCar(car);page='比赛';render();notice('已选择 '+raceCarName([car]));};
- return state.active?confirmRaceSwitch(state.active,car,commit):commit();
+ rememberRaceCar(car);page='比赛';render();notice('已选择 '+raceCarName([car]));
 }
-let switchingCar=false;
-function confirmRaceSwitch(active,car,after,nextType=setupType(car)){
- const owner=wallet;
- modal('退赛后换车','<p>将退出使用 '+raceCarName(active.config,active.carType??'gt')+' 的本场比赛，并切换为 '+raceCarName([car],nextType)+'。退赛会放弃本场完赛奖励。</p>'+
-  btn('确认退赛并换车',async()=>{
-   if(switchingCar||wallet!==owner)return;
-   switchingCar=true;
-   try{
-    await reload();
-    if(wallet!==owner||(state.active&&state.active.id!==active.id))throw Error('当前赛事已变化，请重新选车');
-    const next=A(car);
-    if(car&&next?.owner!==state.address)throw Error('这辆车已不在当前车库');
-    const reason=raceBlock(next);
-    if(reason&&car!==state.active?.config[0])throw Error(reason);
-    if(state.active?.done){
-     const record=await api('finish',{id:active.id});
-     await reload();rememberRaceCar(car);rememberCarType(carChoiceKey,car,nextType);showReward(record);
-     return;
-    }
-    if(state.active)await api('abandon',{id:active.id});
-    await reload();
-    if(wallet!==owner||state.active)throw Error('赛事状态已变化，请重新选车');
-    await after();
-   }finally{switchingCar=false;}
-  },true));
-}
+
 async function startRace(){
- if(usesFabric()){window.location.assign('/#course='+encodeURIComponent(selectedCourse));return;}
  if(busy||current)return;
  if(wallet==='访客'){await connectWallet();return}
- if(state.network?.refereeAvailable===false)throw Error('此服务暂未配置赛事裁判');
- if(state.active?.done){const result=await api('finish',{id:state.active.id});await reload();showReward(result);return}
- const blocked=!state.active&&raceBlock(A(selectedCar));
+ if(state.network?.refereeAvailable===false)throw Error('联机赛事裁判暂未就绪');
+ const blocked=raceBlock(A(selectedCar));
  if(blocked)throw Error(blocked);
- const version=state.active?(state.active.physicsVersion??1):CURRENT_PHYSICS_VERSION;
- busy=true;raceSound.arm();keys=version>=5?[0,0,0,0]:[0,0,0];
+ const car=selectedCar,carType=setupType(car);
+ const entry=(action,extra={})=>async()=>{
+  if(busy)return;
+  const args=typeof extra==='function'?extra():extra;
+  const capacity=Number(find('#room-capacity').value),courseId=selectedCourse;
+  raceSound.arm();
+  busy=true;
+  try{
+   const result=await api('multi/current');
+   const existing=result.room;
+   const room=existing&&existing.phase!=='closed'?existing:
+    await api('multi/'+action,{car,carType,courseId,capacity,...args});
+   dismiss();notice('');acceptRoom(room);scheduleRoom();
+  }finally{busy=false}
+ };
+ modal('多人联机',
+  row('当前车辆',escape(raceCarName([car],carType)))+
+  row('创建房间人数','<select id="room-capacity" aria-label="真人车手人数"><option value="2">2 名真人</option><option value="3">3 名真人</option><option value="4">4 名真人</option></select>')+
+  '<p class="muted">AI 补齐八车。人齐后，合约锁定本场车辆配置并开始倒计时。</p>'+
+  '<div class="actions">'+btn('创建房间',entry('create'),true)+btn('快速匹配',entry('match'))+'</div>'+
+  '<div class="actions"><label for="join-code">房间码</label><input id="join-code" maxlength="6" autocomplete="off" placeholder="6 位房间码">'+
+  btn('加入房间',entry('join',()=>{
+   const code=find('#join-code').value.trim().toUpperCase();
+   if(!/^[A-Z2-9]{6}$/.test(code))throw Error('请输入 6 位房间码');
+   return {code};
+  }))+'</div>');
+}
+
+function scheduleRoom(delay=current?.phase==='racing'?85:1100){
+ clearTimeout(loop);
+ if(current)loop=setTimeout(updateRoom,delay);
+}
+async function updateRoom(){
+ const room=current,generation=roomGeneration;
+ if(!room)return;
  try{
-  dismiss();notice('');root.classList.add('is-racing');
-  const leave=()=>{driveControls.clear();modal('退出本场比赛','<p>比赛仍在计时。确认退赛将释放车辆，本场没有完赛奖励。</p>'+btn('确认退赛',async()=>{
-   if(!current)return;
-   await api('abandon',{id:current.id});stopRace();await reload();render();
-  },true))};
-  const sound=btn(raceSound.muted?'声音关':'声音开',()=>{
-   const muted=raceSound.toggle();find('.race-actions button').textContent=muted?'声音关':'声音开';
-  });
-  body.innerHTML=cockpitMarkup(sound+btn('退出比赛',leave),version>=5,state.active?state.active.courseId:selectedCourse);
-  paintPreviews();
-  const canvas=find('.race-world'), instruments=readInstruments(find('.raceview'),clock);
-  find('#startlights').textContent='准备发车';
-  driveControls=bindDriveControls(find('.raceview'),input=>{
-   keys=input;onDriveInput?.();
-  },()=>Boolean(find('.modal')));
-  await new Promise(requestAnimationFrame);
-  const active=state.active,car=A(selectedCar);
-  const cfg=active?.config||(car?[car.id,...car.parts]:[0,0,0,0]);
-  const spec=active?.spec||(car?carModels(car.parts):[1,3,5]);
-  const carType=active?(active.carType??'gt'):setupType(cfg[0]);
-  const course=courseById(active?active.courseId:selectedCourse);
-  const raceGhost=ghostRec&&courseById(ghostRec.courseId).id===course.id?ghost:null;
-  const ghostAppearance=raceGhost?carAppearance(ghostRec.config,ghostRec.spec,raceGhost.carType??ghostRec.carType??'gt'):null;
-  const grid=newRun(0,'0000',wallet,cfg,spec,version,carType,course.id);
-  grid.ghostAppearance=ghostAppearance;
-  find('#race-car').textContent=raceCarName(cfg,carType);
-  await prepareTrack(canvas,grid);
-  const opening=await api('start',{car:cfg[0],carType,courseId:course.id,controlStream:true});
-  if(opening.config[0]!==cfg[0]||(opening.carType??'gt')!==carType||(opening.physicsVersion??1)!==version||courseById(opening.courseId).id!==course.id){
-   stopRace();await reload();page='比赛';render();
-   notice('当前比赛在'+courseById(opening.courseId).name+'，使用'+raceCarName(opening.config,opening.carType??'gt')+'。');
+  const live=room.phase==='racing';
+  const data=live?{code:room.code,changes:queuedInputs.slice(0,64)}:{code:room.code};
+  const next=await api('multi/'+(live?'drive':'poll'),data);
+  if(generation===roomGeneration&&current?.id===room.id){
+   if(find('.toast').textContent.startsWith('联机 · ')||next.settlement)notice('');
+   acceptRoom(next);
+  }
+ }catch(error){
+  if(generation!==roomGeneration)return;
+  notice('联机 · '+error.message);
+  if(room.phase==='racing'&&/序号/.test(error.message)){
+   const next=await api('multi/poll',{code:room.code}).catch(()=>null);
+   if(next&&generation===roomGeneration){queuedInputs=[];inputSequence=next.received;acceptRoom(next);enqueueControls(keys);}
+  }
+ }finally{if(generation===roomGeneration)scheduleRoom();}
+}
+function enqueueControls(input){
+ const driver=current?.drivers?.find(p=>p.id===wallet);
+ if(current?.phase!=='racing'||!driver||driver.done||driver.dnfStep!=null)return;
+ keys=[...input];
+ queuedInputs.push([++inputSequence,...keys]);
+}
+let roomViewKey='';
+function acceptRoom(next){
+ const previous=current;
+ if(previous?.id!==next.id){
+  roomGeneration++;queuedInputs=[];inputSequence=next.received??0;roomViewKey='';
+ }
+ current=next;frameAt=performance.now();
+ queuedInputs=queuedInputs.filter(([sequence])=>sequence>next.received);
+ inputSequence=Math.max(inputSequence,next.received??0);
+ if(next.phase==='racing'){
+  if(!driveControls)onlineCockpit();
+  else if(next.automaticCount>(previous?.automaticCount??0)&&!queuedInputs.length&&keys.some(Boolean))enqueueControls(keys);
+  return;
+ }
+ stopCockpit();
+ const fingerprint=JSON.stringify([next.phase,next.members,next.connected,next.settlement?.rank,next.settlement?.prize,next.reason]);
+ if(fingerprint===roomViewKey)return;
+ roomViewKey=fingerprint;
+ page='比赛';dismiss();handlers.clear();header();
+ const course=courseById(next.courseId);
+ if(next.phase==='review'){
+  const own=next.drivers.find(p=>p.id===wallet);
+  const lines=next.drivers.map((p,i)=>row('车手 '+(i+1)+' · '+escape(walletLabel(p.id)),
+   p.totalMs===null?'未完赛':'P'+p.rank+' · '+clock(p.totalMs/1000)));
+  body.innerHTML='<section class="sheet"><h2>'+course.name+' · 联机结算</h2>'+lines.join('')+
+   '<div class="actions">'+(own?.done?btn(next.settlement?'查看奖励':'读取链上奖励',finishRoom,true):'')+
+   btn('返回发车区',()=>leaveRoom())+'</div></section>';
+  return;
+ }
+ if(next.phase==='closed'){
+  body.innerHTML='<section class="sheet"><h2>房间已关闭</h2><p>'+escape(next.reason??'本场已结束')+'</p>'+btn('返回发车区',()=>leaveRoom(),true)+'</section>';
+  return;
+ }
+ const title=next.phase==='starting'?'正在确认链上发车':'等待车手入场';
+ body.innerHTML='<section class="sheet multiplayer-room"><h2>'+title+'</h2>'+
+  '<p>'+course.name+' · '+next.members.length+' / '+next.capacity+' 名真人 · '+(8-next.capacity)+' 辆 AI</p>'+
+  '<p>房间码 <strong id="room-code">'+escape(next.code)+'</strong></p>'+
+  next.members.map((address,i)=>row(escape(walletLabel(address))+(address===wallet?' · 你':''),
+   carTypeName(next.carTypes[i])+(next.connected[i]?' · 在线':''))).join('')+
+  '<div class="actions">'+btn('复制房间码',()=>navigator.clipboard.writeText(next.code),true)+btn('退出房间',()=>leaveRoom())+'</div></section>';
+}
+async function finishRoom(){
+ const room=current;
+ if(!room||busy)return;
+ busy=true;
+ try{
+  const {settlement}=room.settlement?{settlement:room.settlement}:await api('multi/finish',{code:room.code});
+  if(current?.id!==room.id)return;
+  if(!settlement||settlement.pendingRandomness){
+   notice(settlement?.requestId?'等待随机数返回 · 请求 '+settlement.requestId:'正在确认链上奖励');
    return;
   }
-  current=opening;header();
-  find('#race-car').textContent=raceCarName(opening.config,opening.carType??'gt');
-  const prediction=makePrediction(opening);
-  let ended=false,inFlight=0,queued=false,lastSend=-Infinity,networkIssue=false;
-  const frame=()=>{
-   if(!current||ended)return;
-   const now=performance.now(),wait=prediction.wait(now);
-   const r=prediction.display(now);
-   const ghostPose=ghostAt(raceGhost?.trace,r.t);
-   if(ghostPose)ghostPose.appearance=ghostAppearance;
-   paint(canvas,r,ghostPose);
-   let difference=null;
-   if(raceGhost?.trace){
-    const track=raceGhost.trace;
-    let lo=0,hi=track.length-1;
-    while(lo<hi){const m=(lo+hi)>>1;if(track[m][1]<r.d)lo=m+1;else hi=m}
-    const after=track[lo],before=track[Math.max(0,lo-1)];
-    difference=r.t-(before[0]+(after[0]-before[0])*clamp((r.d-before[1])/(after[1]-before[1]||1),0,1));
-   }
-   const cue=instruments(r,rank(r),difference,wait);
-   raceSound.update(r,cue);
-   anim=requestAnimationFrame(frame);
-  };
-  const idNow=opening.id;
-  const live=()=>current?.id===idNow&&!ended;
-  function schedule(delay){
-   clearTimeout(loop);loop=setTimeout(send,delay);
-  }
-  async function send(){
-   if(!live())return;
-   if(inFlight>=2){queued=true;return}
-   inFlight++;lastSend=performance.now();
-   const packet=prediction.packet();
-   try{
-    const next=await api('drive',{id:idNow,keys:[...keys],changes:packet});
-    if(!live())return;
-    if(networkIssue){notice('');networkIssue=false}
-    prediction.accept(next);
-    if(next.t>=current.t)current={...next,bots:opening.bots};
-    if(next.done){
-     ended=true;
-     try{const result=await api('finish',{id:idNow});await reload();stopRace();showReward(result)}
-     catch(error){ended=false;frame();throw error}
-     return;
-    }
-    if(next.t>=239.95){ended=true;await api('abandon',{id:idNow});stopRace();await reload();render();notice('有效完赛时限已到，本场已释放车辆。')}
-   }catch(error){if(live()){networkIssue=true;notice('赛事连接 · '+error.message)}}
-   finally{
-    inFlight--;
-    if(live()){const delay=queued?0:90;queued=false;schedule(delay)}
-   }
-  }
-  onDriveInput=()=>{
-   if(!live()||!prediction.controls(keys))return;
-   schedule(Math.max(0,12-(performance.now()-lastSend)));
-  };
-  prediction.controls(keys);frame();send();
- }catch(error){
-  stopRace();
-  try{await reload();render()}catch(reloadError){waitForNode(reloadError);return}
-  throw error;
- }finally{busy=false}}
-function stopRace(){onDriveInput=null;driveControls?.destroy();driveControls=null;raceSound.stop();const cv=find('.race-world');if(cv)releaseTrack(cv);root.classList.remove('is-racing');clearTimeout(loop);cancelAnimationFrame(anim);current=null;keys=[0,0,0]}
+  await leaveRoom(false);
+  if(!settlement.dnf)showReward(settlement);
+ }finally{busy=false}
+}
+async function leaveRoom(withdraw=false){
+ const room=current;
+ if(!room)return;
+ if(withdraw)await api('multi/withdraw',{code:room.code});
+ await api('multi/leave',{code:room.code});
+ stopRoom();await reload();page='比赛';render();
+}
+function onlineCockpit(){
+ page='比赛';closeReward();dismiss();handlers.clear();header();
+ root.classList.add('is-racing');
+ const room=current,seat=room.manifest.players.findIndex(p=>p.id===wallet),entrant=room.manifest.players[seat];
+ const course=courseById(room.courseId);
+ const sound=btn(raceSound.muted?'声音关':'声音开',()=>{find('.race-actions button').textContent=raceSound.toggle()?'声音关':'声音开'});
+ const quit=btn('退出比赛',()=>{
+  driveControls?.clear();
+  modal('退出本场比赛','<p>确认退赛后，本场记为未完赛。</p>'+btn('确认退赛',()=>leaveRoom(true),true));
+ });
+ const peers=room.members.filter(address=>address!==wallet);
+ const peerPanel='<div class="peer-list">'+peers.map(address=>'<div>'+escape(walletLabel(address))+' <b></b></div>').join('')+'</div>';
+ body.innerHTML=cockpitMarkup(peerPanel+sound+quit,true,course.id);
+ const canvas=find('.race-world'),view=find('.raceview'),instruments=readInstruments(view,clock);
+ const peerPositions=[...view.querySelectorAll('.peer-list b')];
+ find('#race-car').textContent=raceCarName(entrant.config,entrant.carType)+' · '+room.capacity+' 人联机';
+ view.querySelectorAll('.rival-dot').forEach((dot,i)=>{if(i<room.capacity-1)dot.classList.add('human-dot')});
+ driveControls=bindDriveControls(view,enqueueControls,()=>Boolean(find('.modal')));
+ keys=[0,0,0,0];enqueueControls(keys);
+ const raceGhost=ghostRec&&courseById(ghostRec.courseId).id===course.id?ghost:null;
+ const ghostAppearance=raceGhost?carAppearance(ghostRec.config,ghostRec.spec,raceGhost.carType??ghostRec.carType??'gt'):null;
+ function draw(now){
+  if(current?.phase!=='racing'||!canvas.isConnected)return;
+  const own=current.drivers[seat],elapsed=Math.min(.12,Math.max(0,(now-frameAt)/1000));
+  const predict=driver=>({...driver,d:driver.done||driver.dnfStep!=null?driver.d:Math.min(course.length,driver.d+driver.v*elapsed)});
+  const opponents=current.drivers.flatMap((driver,i)=>i===seat?[]:[{...current.manifest.players[i],...predict(driver)}]);
+  peerPositions.forEach((node,i)=>{
+   const rival=opponents[i],value=rival.dnfStep!=null?'已退赛':rival.done?'已完赛':'P'+rival.rank+' · '+Math.round(rival.d)+' m';
+   if(node.textContent!==value)node.textContent=value;
+  });
+  opponents.push(...current.bots.map((bot,i)=>({...predict(bot),appearance:fleetAppearance(i,current.physicsVersion)})));
+  const frame={...predict(own),keys,brake:keys[1],courseId:course.id,physicsVersion:current.physicsVersion,
+   carType:entrant.carType,config:entrant.config,spec:entrant.spec,opponents};
+  const peer=ghostAt(raceGhost?.trace,frame.t);
+  if(peer)peer.appearance=ghostAppearance;
+  paint(canvas,frame,peer);
+  const cue=instruments(frame,own.rank??8,ghostGap(raceGhost?.trace,frame),(current.startMs-current.serverMs)/1000-elapsed);
+  raceSound.update(frame,cue);
+  if(own.done)find('#startlights').textContent='已完赛 · 等待全场结算';
+  anim=requestAnimationFrame(draw);
+ }
+ anim=requestAnimationFrame(draw);
+}
+function ghostGap(trace,frame){
+ if(!trace?.length||frame.d<=0||frame.d>trace.at(-1)[1])return null;
+ let i=0,j=trace.length-1;
+ while(j-i>1){const m=(i+j)>>1;if(trace[m][1]<frame.d)i=m;else j=m}
+ const a=trace[i],b=trace[j],fraction=clamp((frame.d-a[1])/(b[1]-a[1]||1),0,1);
+ return frame.t-(a[0]+(b[0]-a[0])*fraction);
+}
+function stopCockpit(){
+ if(!driveControls)return;
+ driveControls.destroy();driveControls=null;raceSound.stop();
+ const canvas=find('.race-world');if(canvas)releaseTrack(canvas);
+ root.classList.remove('is-racing');cancelAnimationFrame(anim);
+}
+function stopRoom(){
+ roomGeneration++;clearTimeout(loop);stopCockpit();
+ current=null;queuedInputs=[];roomViewKey='';keys=[0,0,0,0];
+}
+
+
 async function loadGhost(r){
  const course=courseById(r.courseId);
  if(!availableCourses().includes(course.id))throw Error('此节点暂未开放'+course.name);
- if(state.active&&courseById(state.active.courseId).id!==course.id)throw Error('请先结束当前地图的比赛，再挑战这圈幽灵');
- const replay=await api('replay',{id:r.id});
+ const replay=await api('replay',{id:r.id,address:r.address});
  selectCourse(course.id);ghost=replay;ghostRec=r;
 }
 let rewardView=null;
 const viewedRewards=new Set();
 function rewardKey(r){
- const registry=usesFabric()?['fabric',state.contracts.chainId,state.contracts.archive].join('/'):state.contracts.Archive;
+ const registry=state.contracts.Archive;
  return ['rainport-revealed',registry,r.address,r.id].join('/');
 }
 function rewardSeen(r){
@@ -399,12 +446,6 @@ function closeReward(){
  if(view){view.reel?.destroy();raceSound.stopReward()}
 }
 function showReward(r,{replay=false,play=false}={}){
- if(r.pendingRandomness){
-  closeReward();dismiss();handlers.clear();page='比赛';header();writeRoute('#reward='+r.id);
-  body.innerHTML='<h2>等待可验证随机数</h2>'+row('最终名次','P'+r.rank)+row('随机请求编号','<code>'+escape(r.requestId??'查询中')+'</code>')+
-   '<p>成绩已确认。随机数回传上链后即可领取本场奖励。</p>'+btn('查询结算',async()=>{const result=await api('finish',{id:r.id});await reload();showReward(result)},true)+btn('返回发车区',async()=>{await reload();render()});
-  return;
- }
  if(!replay&&rewardSeen(r)){results(r);return}
  closeReward();dismiss();handlers.clear();page='比赛';header();notice('');
  writeRoute('#reward='+r.id+(replay?'&replay=1':''));
@@ -456,37 +497,33 @@ function results(r,focus=false){
   btn('装车再跑',()=>openWorkshop({partId:part.id,carId:part.mount||r.config[0],race:r,rerun:true})):'';
  body.innerHTML='<h2>'+course.name+'完赛</h2><div class="stats">'+stat('最终名次','P'+r.rank+' / 8')+stat('总用时',clock(r.total))+stat('本场车型',carTypeName(r.carType))+'</div>'+
   course.sectors.map((name,i)=>row('S'+(i+1)+'　'+name,'<strong>'+clock(r.sectors[i])+diff(r.sectors[i],i)+'</strong>')).join('')+
-  reward+'<details><summary>八车完赛榜与赛事凭证</summary>'+r.standings.map((v,i)=>row('P'+(i+1)+'　'+escape(v.name),clock(v.time))).join('')+'<code>'+escape(r.id)+'</code>'+(r.tx||[]).map(h=>btn('回执 '+h.slice(0,10),()=>receipt(h))).join('')+'</details><div class="actions">'+retry+
-  (!usesFabric()?'<a href="/proof/'+encodeURIComponent(r.id)+'" target="_blank" rel="noopener">核验赛果与回放</a>':'')+
+  reward+'<details><summary>八车完赛榜与赛事凭证</summary>'+r.standings.map((v,i)=>row('P'+(i+1)+'　'+escape(v.name),(v.time===null?'未完赛':clock(v.time)))).join('')+'<code>'+escape(r.id)+'</code>'+(r.tx||[]).map(h=>btn('回执 '+h.slice(0,10),()=>receipt(h))).join('')+'</details><div class="actions">'+retry+
+  '<a href="/proof/'+encodeURIComponent(r.id)+'?driver='+encodeURIComponent(r.address)+'" target="_blank" rel="noopener">核验赛果与回放</a>'+
   btn('重看开箱',()=>showReward(r,{replay:true,play:true}))+btn('跟随本圈幽灵',async()=>{await loadGhost(r);render()})+btn('返回发车区',render)+'</div>';
  if(focus)find('[data-reward-result]').focus({preventScroll:true});
 }
 async function tx(fn,args,title,after){
  const owner=wallet;
  if(owner==='访客'){await connectWallet();return}
- const personal=personalWallet(owner);
  const expectedSlot=fn==='fit'?A(args[0])?.parts[args[1]]:undefined;
- const signingNote=personal?'请在个人钱包核对账户、合约地址和费用，再确认签名。':usesFabric()?'服务端使用 Fabric 演示身份 '+wallet+' 的证书与私钥签署本次交易。':
-  '使用本机预授权演示钱包 '+wallet+' 签署本次交易。';
- const need=personal&&['buy','bid'].includes(fn)?args[1]:0;
- if(need&&await paymentAllowance(window.ethereum,state.network,state.contracts,owner)<BigInt(need)){
+ const need=['buy','bid'].includes(fn)?args[1]:0;
+ if(need&&await paymentAllowance(walletProvider,state.network,state.contracts,owner)<BigInt(need)){
   if(wallet!==owner)return;
   modal('需要 CR 支付授权','<p>'+escape(title)+'</p><p>允许市场合约使用 '+cash(need)+'。钱包确认授权后，再签署本次订单。</p>'+
    '<p><code>'+escape(state.contracts.Archive)+'</code></p>'+btn('授权 '+cash(need),()=>tx('approveCR',[need],'授权市场使用 '+cash(need),()=>tx(fn,args,title,after)),true));return;
  }
- modal('等待签名','<p>'+escape(title)+'</p><p class="sub">'+signingNote+'</p>'+btn('签署并提交',submit,true));
+ modal('等待签名','<p>'+escape(title)+'</p><p class="sub">请在 MetaMask 核对账户、合约地址和费用，再确认签名。</p>'+btn('签署并提交',submit,true));
  async function submit(){
-  if(wallet!==owner)throw Error((usesFabric()?'Fabric 身份':'钱包')+'已切换，请重新核对订单');
+  if(wallet!==owner)throw Error('钱包已切换，请重新核对订单');
   modal('正在处理','<p>等待签名</p>');
   const message=find('.dialog p');
   let result;
   try{
-   if(personal){
     if(fn==='fit'&&expectedSlot!==undefined){
      await reload();
      if(wallet!==owner||A(args[0])?.parts[args[1]]!==expectedSlot)throw Error('槽内配件已变化，请重新核对');
     }
-    const hash=await sendWalletAction(window.ethereum,state.network,state.contracts,owner,fn,args);
+    const hash=await sendWalletAction(walletProvider,state.network,state.contracts,owner,fn,args);
     message.textContent='已提交 · '+hash;
     const until=Date.now()+120000;
     result={status:'待核对',hash,error:'钱包已广播交易，节点回执暂未生成。可用交易哈希继续核对。'};
@@ -496,21 +533,6 @@ async function tx(fn,args,title,after){
      if(Number(rc.status)!==1)throw Error('节点已执行并回退此交易 · '+hash);
      result={status:'已确认',hash,block:Number(rc.blockNumber)};break;
     }while(Date.now()<until&&wallet===owner);
-   }else{
-    const task=await api('tx',{fn,args,expectedSlot});
-   let shownSubmission=false;
-   do{
-    result=await api('job',{id:task.id});
-    if(result.hash&&!shownSubmission){
-     message.textContent='已提交 · '+result.hash;
-     shownSubmission=true;
-     await new Promise(done=>setTimeout(done,350));
-    }
-    if(['已确认','失败','待核对'].includes(result.status))break;
-    await new Promise(done=>setTimeout(done,150));
-   }while(true);
-   }
-   if(result.status==='失败')throw Error(result.error);
   }catch(e){
    if(wallet!==owner)return;
    if(fn==='fit'){try{await reload();render()}catch{}}
@@ -610,18 +632,13 @@ function workshopComparison(equipped,candidate){
 async function raceWorkshopCar(car,race){
  const config=car?[...car.parts]:null;
  await reload();
- const target=car?.id||0,active=state.active;
- if(active&&active.config[0]===target){
-  await startRace();
-  return;
- }
+ const target=car?.id||0;
  if(car){
   const latest=A(car.id);
   if(!latest||!availableCars().some(c=>c.id===car.id)||config.some((n,i)=>n!==latest.parts[i])){
    render();throw Error('参赛配置已变动，请重新核对底盘与三个槽位。');
   }
  }
- if(active)return confirmRaceSwitch(active,target,()=>raceWorkshopCar(car,race));
  if(race)await loadGhost(race);
  rememberRaceCar(target);page='比赛';writeRoute('');
  await startRace();
@@ -684,7 +701,7 @@ function garage(){
   body.innerHTML=head+statusMessage+'<section class="sheet workshop-empty"><h3>需要一台自有底盘</h3><p>比赛掉落的配件保存在钱包里。借用车使用固定配置，购买整车后可以为它换装。</p>'+
    (workshopPart?'<p>已持有 '+badge(A(workshopPart))+'。</p>':'')+
    '<div class="actions">'+btn('去市场看整车',()=>{tab=3;return switchPage('市场')},true)+
-   workshopButton('race',state.active?.config[0]===0?'继续比赛':workshopRace?'用借用车追逐本圈幽灵':'使用借用车参赛',()=>raceWorkshopCar(null,workshopRace))+'</div></section>'+
+   workshopButton('race',workshopRace?'用借用车追逐本圈幽灵':'使用借用车参赛',()=>raceWorkshopCar(null,workshopRace))+'</div></section>'+
    workshopInventory(loose);return;
  }
  if(workshopSlot===null){
@@ -707,11 +724,10 @@ function garage(){
  const equippedStatus=equipped?(equipped.id===lastDrop?'本场掉落 · ':'')+'已装在 '+id(car.id):'尚未安装';
  const partOptions='<option value="'+(equipped?.id||0)+'">'+(equipped?'保留 '+badge(equipped):'选择仓库部件')+'</option>'+
   stock.map(a=>'<option value="'+a.id+'"'+(a.id===candidate?.id?' selected':'')+'>'+badge(a)+' · '+partStyleName(a.model,a.id)+' · '+rarity[a.edition]+(a.id===lastDrop?' · 本场掉落':'')+(a.lock?' · 已挂牌':'')+'</option>').join('');
- const resuming=state.active?.config[0]===car.id;
- const canRace=resuming||!missing.length&&!locked;
+ const canRace=!missing.length&&!locked;
  const ghostRace=workshopRace;
  const fitAndRace=workshopRerun&&candidate&&ghostRace&&car.parts.every((n,j)=>n||j===i);
- const raceTitle=resuming?'继续比赛':candidate?'用当前配置参赛':ghostRace?'用此配置追逐本圈幽灵':'用此配置参赛';
+ const raceTitle=ghostRace?'用此配置追逐本圈幽灵':'用此配置参赛';
  body.innerHTML=head+statusMessage+'<div class="workshop-grid"><section class="workshop-car"><div class="toolbar"><div><h3>'+raceCarName([car.id])+'</h3><small>'+escape(currentInfo)+'</small></div>'+carActions+'</div>'+
   '<div class="car-studio">'+carPreview(car)+pins+'</div>'+
   '<div class="workshop-slots" aria-label="选择装配槽位">'+slots+'</div></section>'+
@@ -779,15 +795,16 @@ function museum(){
  }).join('');
 }
 function artFor(m,e,t){return '<div class="artbox edition-'+e+'"><span class="part-id">'+rarity[e]+' · '+id(t)+'</span>'+(m?partPicture(m,t):'<div class="metal">H01</div>')+'</div>'}
-function label(t){const a=A(t),source=state.records.find(r=>r.id===a.origin),uses=state.records.filter(r=>r.config.includes(t)),trades=state.orders.filter(o=>o.status===2&&o.kind!==4&&o.ids.includes(t)),o=state.orders.find(o=>o.id===a.lock);
+function label(t){const a=A(t),source=state.records.find(r=>r.id===a.origin&&r.address===a.first),uses=state.records.filter(r=>r.config.includes(t)),trades=state.orders.filter(o=>o.status===2&&o.kind!==4&&o.ids.includes(t)),o=state.orders.find(o=>o.id===a.lock);
  modal('藏品展签 · '+badge(a),(a.model?partInspector(a.model,a.id):artFor(a.model,a.edition,a.id))+'<p><b>'+rarity[a.edition]+'</b> · '+effect[a.model]+'</p>'+row('获得记录',a.origin?'第 '+a.originRank+' 名 · '+escape(who(a.first))+'<br><code>'+escape(a.origin)+'</code>':'创世发行 · '+escape(who(a.first)))+(source?btn('回看获得赛事',()=>viewReplay(source)):'')+'<h3>实际参赛</h3>'+(uses.map(r=>row(escape(r.driver)+' · '+id(r.config[0])+' · 第 '+r.rank+' 名<br><small>'+escape(r.id)+'</small>',btn('回放 '+clock(r.total),()=>viewReplay(r)))).join('')||'<p class="muted">尚无参赛记录</p>')+'<h3>车主与成交</h3>'+row('首任 '+escape(who(a.first))+'　现任 '+escape(who(a.owner)))+(trades.map(o=>row(stamp(o.when)+' · '+kinds[o.kind]+' · '+escape(who(o.maker))+' → '+escape(who(o.buyer)),btn(cash(o.paid),()=>details(o)))).join('')||'<p class="muted">暂无成交</p>')+(state.transfers||[]).filter(v=>v.id===t&&v.from&&v.from!=='0x0000000000000000000000000000000000000000'&&!trades.some(s=>s.hashes?.includes(v.hash))).map(v=>row('直接转移 · '+escape(who(v.from))+' → '+escape(who(v.to)),btn('区块 '+v.block,()=>receipt(v.hash)))).join('')+'<div class="actions">'+(o?.kind===2?btn(o.maker===state.address?'查看我的订单':'购买原件 '+id(t),()=>details(o),true):'')+(a.model&&a.owner===state.address?btn('在车库查看配件',()=>openWorkshop({partId:a.id,carId:a.mount||garageCar})):a.model===0&&a.owner===state.address?btn('改装这辆车',()=>openWorkshop({carId:a.id})):'' )+(a.model?btn('查找同款',()=>{modelKey=a.key;tab=1;page='市场';render()}):'')+'</div>')}
 async function viewReplay(r){
- const replay=await api('replay',{id:r.id}),track=replay.trace;
+ const replay=await api('replay',{id:r.id,address:r.address,includeTraffic:true}),track=replay.trace;
  const duration=track.at(-1)[0];
  const course=courseById(replay.courseId??r.courseId);
  modal(course.name+'赛事回放','<canvas id="playback" style="width:100%"></canvas><p>链上三项摘要校验通过 · '+carTypeName(replay.carType)+' · '+escape(r.driver)+' · '+clock(r.total)+'</p><input aria-label="回放进度" type="range" min="0" max="'+duration+'" step="0.01" value="0" style="width:100%">');
  const canvas=find('#playback'),slider=find('.dialog input');
  const ref=newRun(0,r.id,r.driver,r.config,r.spec,replay.physicsVersion??(track.at(-1).length>=9?2:1),replay.carType??'gt',course.id);
+ const traffic=replay.traffic,grid=traffic?.grid.map(p=>Number.isInteger(p.bot)?{appearance:fleetAppearance(p.bot,replay.physicsVersion)}:p);
  let origin=performance.now(),cursor=0,inputIndex=0,raf=0,lastSlider=-Infinity;
  function draw(now){
   if(!canvas.isConnected)return;
@@ -798,7 +815,12 @@ async function viewReplay(r){
   const inputs=replay.inputs||[];
   while(inputIndex+1<inputs.length&&inputs[inputIndex+1][0]<=t)inputIndex++;
   const keys=inputs[inputIndex]?.[0]<=t?inputs[inputIndex].slice(1):[0,0,0];
-  paint(canvas,{...ref,t,d:lerp(1),x:lerp(2),v:lerp(3),yaw:lerp(4),steer:lerp(5),slip:lerp(6),rumble:lerp(7),impact:lerp(8),rivalDelay:a[9]||[],keys,brake:keys[1],nitroMs:lerp(10),nitroActive:!!a[11]},null);
+  const opponents=grid?.map((p,i)=>{
+   const from=traffic.positions[cursor][i],to=traffic.positions[Math.min(cursor+1,track.length-1)][i];
+   const value=k=>from[k]+(to[k]-from[k])*mix;
+   return {...p,d:value(0),x:value(1),v:value(2),yaw:value(3),nitroActive:!!from[4]};
+  });
+  paint(canvas,{...ref,t,d:lerp(1),x:lerp(2),v:lerp(3),yaw:lerp(4),steer:lerp(5),slip:lerp(6),rumble:lerp(7),impact:lerp(8),rivalDelay:a[9]||[],opponents,keys,brake:keys[1],nitroMs:lerp(10),nitroActive:!!a[11]},null);
   if(now-lastSlider>75||t>=duration){slider.value=t;lastSlider=now}
   if(t<duration)raf=requestAnimationFrame(draw);
  }
@@ -847,16 +869,6 @@ function market(){body.innerHTML='<div class="label">RAINPORT EXCHANGE</div><div
 async function receipt(h){
  const rc=await api('receipt',{hash:h});
  const code=v=>'<code>'+escape(v)+'</code>';
- if(rc.ledger==='fabric'||usesFabric()){
-  const status=rc.validationCode??rc.status;
-  const confirmed=rc.successful??(rc.validationCode!=null?
-   [0,'0','VALID'].includes(rc.validationCode):[true,1,'1','VALID','已确认'].includes(status));
-  modal('Fabric 交易回执',row('区块号',escape(rc.block??'—'))+row('状态',confirmed?'已确认':'执行回退')+
-   row('交易 ID',code(rc.hash))+row('通道',code(rc.channel??state.contracts.chainId))+row('链码',code(rc.contract))+
-   (rc.from?row('发起身份',code(who(rc.from))):'')+
-   (status!=null?row('验证状态',code(status)):''));
-  return;
- }
  modal('节点交易回执',row('区块号',parseInt(rc.blockNumber,16))+row('状态',Number(rc.status)?'已确认':'执行回退')+
   row('交易哈希',code(rc.transactionHash))+row('发起地址',code(rc.from))+row('合约地址',code(rc.to))+row('事件条数',rc.logs.length)+
   (state.network?.chainId===11155111?'<p><a href="https://sepolia.etherscan.io/tx/'+encodeURIComponent(rc.transactionHash)+'" target="_blank" rel="noopener">在 Sepolia 浏览器核对</a></p>':''));
@@ -865,6 +877,7 @@ function details(o){const a=A(o.ids[0]),r=o.kind===3?recordFor(a.id):null;const 
  modal(kinds[o.kind]+' · 订单 '+o.id,(a?.model?partInspector(a.model,a.id):'')+'<div class="stats">'+stat('总价',cash(p))+stat('手续费',cash(fee))+stat('卖家实收',cash(p-fee))+'</div>'+row('订单状态',status[o.status])+row('有效至',stamp(o.expires))+row('交付清单',o.ids.length?o.ids.map(n=>badge(A(n))).join(' / '):badgeModel(o.key))+(o.kind===3?compare({id:o.ids[0],parts:o.ids.slice(1)},r):'')+'<div class="actions">'+(o.status===1&&own?btn('撤销订单',()=>tx('close',[o.id],'撤销订单 '+o.id+(o.kind===4?'，退回 '+cash(o.price):'，释放挂牌资产'))):o.status===1&&o.kind!==4?btn('购买 '+(o.kind===3?'整车 ':'')+id(o.ids[0]),()=>tx('buy',[o.id,o.price],'购买 '+o.ids.map(id).join(' / ')+'，总价 '+cash(p)+'，手续费 '+cash(fee)+'，卖家实收 '+cash(p-fee)),true):'')+(o.hashes||[]).map(h=>btn('回执 '+h.slice(0,9),()=>receipt(h))).join('')+'</div>')}
 function storeWallet(next){
  wallet=next;raceToken='';raceLogin=null;
+ if(!personalWallet(next))bindWallet();
  try{sessionStorage.setItem('rp-wallet',wallet)}catch{}
 }
 async function changeWallet(next){
@@ -875,45 +888,61 @@ let connectingWallet=false;
 async function connectWallet(){
  if(connectingWallet)return;
  connectingWallet=true;
- try{const address=await selectPersonalWallet(window.ethereum,state.network);await changeWallet(address)}
+ try{
+  const provider=await findMetaMask();
+  if(!provider){
+   modal('连接 MetaMask','<p>请在装有 MetaMask 扩展的桌面浏览器中打开游戏。</p>'+
+    '<div class="actions"><a href="https://metamask.io/download/" target="_blank" rel="noopener">安装 MetaMask</a>'+
+    btn('重新检测',()=>connectWallet(),true)+'</div>');
+   return;
+  }
+  const address=await selectPersonalWallet(provider,state.network);
+  bindWallet(provider);
+  await changeWallet(address);
+  notice('已连接 MetaMask · '+walletLabel(address));
+ }catch(error){
+  if(error.code!=='RAINPORT_UNKNOWN_NETWORK')throw error;
+  const network=state.network;
+  modal('选择游戏网络','<p>'+escape(error.message)+'</p>'+
+   (network.localRpcUrl?row('网络名称','弯道档案本地链')+row('RPC 地址','<code>'+escape(network.localRpcUrl)+'</code>')+
+    row('链 ID',escape(network.chainId))+row('代币符号','ETH'):'')+
+   '<div class="actions">'+btn('重新连接',()=>connectWallet(),true)+'</div>');
+ }
  finally{connectingWallet=false}
+}
+function bindWallet(provider){
+ if(walletProvider===provider)return;
+ for(const event of ['accountsChanged','chainChanged','disconnect']){
+  walletProvider?.removeListener?.(event,walletChanged);
+  provider?.on?.(event,walletChanged);
+ }
+ walletProvider=provider;
 }
 async function walletChanged(){
  if(connectingWallet||!personalWallet(wallet))return;
- const network=state?.network;
- storeWallet('访客');
- const next=await visibleWallet(window.ethereum,network);
+ const provider=walletProvider,previous=wallet;
+ const next=await visibleWallet(provider,state?.network);
+ if(provider!==walletProvider||wallet!==previous||next===previous)return;
  storeWallet(next);location.reload();
 }
-window.ethereum?.on?.('accountsChanged',walletChanged);
-window.ethereum?.on?.('chainChanged',walletChanged);
-window.ethereum?.on?.('disconnect',walletChanged);
 function walletView(){
- const fabric=usesFabric();
  const myOrders=state.orders.filter(o=>o.maker===state.address||o.buyer===state.address).slice().reverse();
  const escrow=myOrders.filter(o=>o.kind===4&&o.status===1&&o.maker===state.address).reduce((n,o)=>n+o.price,0);
- const ledgerInfo=fabric?'Hyperledger Fabric · 通道 '+state.contracts.chainId+' · 区块 '+state.block:
-  ledgerName()+' · chainId '+(state.network?.chainId??31337)+' · 区块 '+state.block;
- const fields=fabric?[
-  ['通道',state.contracts.chainId],['链码',state.contracts.archive],['网关',state.contracts.rpc],['MSP',state.mspId]
- ].filter(([,value])=>value):Object.entries(state.contracts);
- const transactions='<details><summary>'+(fabric?'链码与近期交易':'合约地址与近期签名')+'</summary>'+
+ const ledgerInfo=ledgerName()+' · chainId '+state.network.chainId+' · 区块 '+state.block;
+ const fields=Object.entries(state.contracts);
+ const transactions='<details><summary>合约地址与近期签名</summary>'+
   fields.map(([k,v])=>row(escape(k),'<code>'+escape(v)+'</code>')).join('')+
   state.history.filter(j=>j.w===wallet).slice(0,15).map(j=>row(escape(j.fn)+' · 区块 '+escape(j.b),btn('回执',()=>receipt(j.h)))).join('')+'</details>';
- const demoSelect=state.network?.external?'':'<select id="walletselect" aria-label="'+(fabric?'切换 Fabric 身份':'切换演示钱包')+'">'+
-  ((!fabric&&!['A','B','C'].includes(wallet))?'<option selected disabled>'+walletLabel(wallet)+'</option>':'')+
-  ['A','B','C'].map(w=>'<option '+(w===wallet?'selected':'')+'>'+w+'</option>').join('')+'</select>';
- const connect=fabric||state.network?.codespace?'':btn(personalWallet(wallet)?'重新连接钱包':'连接个人钱包',connectWallet,true);
+ const connect=btn(personalWallet(wallet)?'重新连接 MetaMask':'连接 MetaMask',connectWallet,true);
  const disconnect=personalWallet(wallet)?btn('断开连接',()=>changeWallet('访客')):'';
- body.innerHTML='<div class="label">DRIVER WALLET</div><div class="toolbar"><h2>'+(fabric?'演示身份':personalWallet(wallet)?'个人钱包':wallet==='访客'?'钱包':'演示钱包')+'</h2>'+
-  '<div class="actions">'+connect+disconnect+demoSelect+'</div></div>'+
+ body.innerHTML='<div class="label">DRIVER WALLET</div><div class="toolbar"><h2>'+(personalWallet(wallet)?'MetaMask 钱包':'钱包')+'</h2>'+
+  '<div class="actions">'+connect+disconnect+'</div></div>'+
   '<div class="stats">'+stat('可用余额',cash(state.balance))+stat('求购托管',cash(escrow))+stat('持有编号',mine().length)+'</div>'+
-  (wallet==='访客'?'<p>连接个人钱包后可参赛、装配和交易。</p>':'<p><code>'+escape(state.address)+'</code></p>')+'<small>'+escape(ledgerInfo)+'</small>'+
-  (state.network?.codespace?'<p class="muted">GitHub 云端演示使用本实例的 A、B、C 钱包。可切换钱包演示挂牌和购买。</p>':'')+
+  (wallet==='访客'?'<p>连接 MetaMask 后可参赛、装配和交易。</p>':'<p><code>'+escape(state.address)+'</code></p>')+'<small>'+escape(ledgerInfo)+'</small>'+
   (state.network?.localRpcUrl?row('钱包 RPC','<code>'+escape(state.network.localRpcUrl)+'</code>'):'')+
   (personalWallet(wallet)?row('市场 CR 授权额度',escape(state.allowance)+' CR '+(BigInt(state.allowance)>0n?btn('撤销额度',()=>tx('approveCR',[0],'将市场的 CR 授权额度设为零')):'')):'')+'<h3>我的订单</h3>'+
   (myOrders.map(o=>row(kinds[o.kind]+' · '+status[o.status]+' · '+cash(o.paid||o.price),btn('订单 '+o.id,()=>details(o)))).join('')||'<p class="muted">暂无订单。</p>')+transactions;
- const menu=find('#walletselect');if(menu)menu.onchange=e=>safe(()=>changeWallet(e.target.value));
+
 }
 function waitForNode(error){
  closeReward();dismiss();handlers.clear();state=null;
@@ -926,17 +955,26 @@ async function openGame(){
  try{
   closeReward();
   await reload();
-  if(state.network?.codespace&&!['A','B','C'].includes(wallet)){storeWallet('A');await reload()}
   if(personalWallet(wallet)){
-   const account=await visibleWallet(window.ethereum,state.network);
+   const provider=await findMetaMask();
+   const account=await visibleWallet(provider,state.network);
+   if(personalWallet(account))bindWallet(provider);
    if(account!==wallet){storeWallet(account);await reload()}
   }
   notice('');
+  if(personalWallet(wallet)){
+   let token;
+   try{token=sessionStorage.getItem('rp-login:'+wallet)}catch{}
+   if(token){
+    const saved=await requestApi('multi/current',{},wallet,token).catch(()=>null);
+    if(saved?.room&&saved.room.phase!=='closed'){acceptRoom(saved.room);scheduleRoom();return}
+   }
+  }
   if(location.hash.startsWith('#reward=')){
    const params=new URLSearchParams(location.hash.slice(1));
    const race=state.records.find(r=>r.driver===wallet&&r.id===params.get('reward'));
    if(race){showReward(race,{replay:params.get('replay')==='1'});return}
-   if(state.active?.pendingRandomness&&state.active.id===params.get('reward')){showReward(state.active);return}
+
   }
   if(location.hash==='#garage'||location.hash.startsWith('#garage?')){
    const q=new URLSearchParams(location.hash.split('?')[1]);

@@ -7,7 +7,7 @@ if(!ethers.isAddress(recipient)||recipient===ethers.ZeroAddress||!/^\d{1,5}$/.te
 }else{
   let p;
   try{
-    const res=await fetch('http://127.0.0.1:'+webPort+'/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet:'A'})});
+    const res=await fetch('http://127.0.0.1:'+webPort+'/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet:'访客'})});
     if(!res.ok||res.headers.get('x-rainport-ledger')!=='evm')throw Error('未连接本机以太坊游戏');
     const s=await res.json(),n=s.network;
     if(n.external||n.chainId!==31337||!/^http:\/\/127\.0\.0\.1:\d+$/.test(n.localRpcUrl))throw Error('只支持本机 Ganache 开发链');

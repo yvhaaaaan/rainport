@@ -17,6 +17,7 @@ async function freePort(){
  const port=server.address().port;await new Promise(ok=>server.close(ok));return port;
 }
 process.env.RAINPORT_DATA=path.join(dir,'ledger');process.env.RAINPORT_LEDGER='evm';
+process.env.RAINPORT_PREFER_METAMASK='1';
 delete process.env.RAINPORT_RPC_URL;delete process.env.RAINPORT_PUBLIC_ORIGIN;
 process.env.RPC_PORT=String(await freePort());process.env.PORT=String(await freePort());
 const {launch}=await import('./server.mjs');
@@ -50,6 +51,15 @@ try{
  await game.op('A','transferFrom',[game.wallets.A,seller.address,19]);
  const s=testProvider(seller),b=testProvider(buyer);
  assert.equal(await selectPersonalWallet(s,network),seller.address);
+ const unenrolled={async request({method,params}){
+  if(method==='eth_requestAccounts')return [seller.address];
+  if(method==='eth_chainId')return '0x1';
+  assert.equal(method,'wallet_switchEthereumChain');
+  assert.deepEqual(params,[{chainId:'0x7a69'}]);
+  throw Object.assign(Error('Unrecognized chain'),{code:4902});
+ }};
+ await assert.rejects(selectPersonalWallet(unenrolled,network),error=>
+  error.code==='RAINPORT_UNKNOWN_NETWORK'&&error.message.includes('31337')&&error.message.includes(network.localRpcUrl));
  const {default:ganache}=await import('ganache');
  const other=ganache.provider({chain:{chainId:31337,time:new Date('2024-01-01T00:00:00Z')},logging:{quiet:true}});
  let broadcast=false;
@@ -64,15 +74,16 @@ try{
   assert.equal(broadcast,false);
  }finally{await other.disconnect()}
  await assert.rejects(game.api('tx',{wallet:seller.address,fn:'list',args:[2,19,100,game.expiry()]}),/个人钱包/);
- await assert.rejects(game.api('start',{wallet:seller.address,car:0}),/签名登录/);
+ await assert.rejects(game.api('multi/current',{wallet:seller.address}),/签名登录/);
  const challenge=await game.api('walletChallenge',{wallet:seller.address},'',origin);
  const signature=await signRaceLogin(s,network,seller.address,challenge.message);
  await assert.rejects(game.api('walletLogin',{wallet:seller.address,...challenge,signature},'','http://localhost:1'),/过期|无效/);
  const login=await game.api('walletLogin',{wallet:seller.address,...challenge,signature},'',origin);
  await assert.rejects(game.api('walletLogin',{wallet:seller.address,...challenge,signature},'',origin),/过期|无效/);
- await assert.rejects(game.api('start',{wallet:buyer.address,car:0},login.token,origin),/签名登录/);
- const run=await game.api('start',{wallet:seller.address,car:0},login.token,origin);
- await game.api('abandon',{wallet:seller.address,id:run.id},login.token,origin);
+ await assert.rejects(game.api('multi/current',{wallet:buyer.address},login.token,origin),/签名登录/);
+ const run=await game.api('multi/create',{wallet:seller.address,car:0},login.token,origin);
+ assert.equal(run.phase,'waiting');
+ await game.api('multi/leave',{wallet:seller.address,code:run.code},login.token,origin);
  const offer=await sendWalletAction(s,network,contracts,seller.address,'list',[2,19,100,game.expiry()]);
  receipts.list=await inspect(offer);
  const id=Number(await game.arc.orderCount());
@@ -126,8 +137,11 @@ try{
  assert.equal(remoteState.network.external,true);
  assert.equal(remoteState.network.refereeAvailable,false);
  assert.equal(remoteState.balance,100);
- assert.equal((await api('state',{wallet:'A'})).wallet,'访客');
- assert.match((await api('tx',{wallet:'A',fn:'buy',args:[id,100]})).error,/钱包/);
+ assert.match((await api('state',{wallet:'A'})).error,/MetaMask/);
+ for(const route of ['tx','start']){
+  const response=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet:'A'})});
+  assert.equal(response.status,404);
+ }
  assert.equal((await api('receipt',{wallet:'访客',hash:receipts.buy.hash})).transactionHash,receipts.buy.hash);
  const student=ethers.Wallet.createRandom().address;
  const fund=async webPort=>JSON.parse((await promisify(execFile)(process.execPath,['fund-local.mjs',student,String(webPort)],
@@ -143,15 +157,16 @@ try{
  const second=await fund(process.env.PORT);
  assert.deepEqual(second.transfers,[]);
  await assert.rejects(fund(port),error=>error.code===1&&error.stderr.includes('只支持本机 Ganache 开发链'));
- let browserChecks;
+ let browserChecks,multiplayerScreens;
  if(process.argv.includes('--browser')){
-  const {checkWalletScreen}=await import('./ethereum-wallet-browser-check.mjs');
+  const {checkWalletScreen,checkMultiplayerScreens}=await import('./ethereum-wallet-browser-check.mjs');
   await inspect(await sendWalletAction(b,network,contracts,buyer.address,'approveCR',[3]));
   browserChecks=await checkWalletScreen({url:origin,profile:path.join(dir,'chrome'),provider:b,address:buyer.address,
-   allowance:()=>paymentAllowance(b,network,contracts,buyer.address)});
+   allowance:()=>paymentAllowance(b,network,contracts,buyer.address),rpcUrl:network.localRpcUrl});
+  multiplayerScreens=await checkMultiplayerScreens({url:origin,dir,providers:[s,b],addresses:[seller.address,buyer.address]});
  }
  const report={chainId:network.chainId,network:'隔离 Ganache，外部 RPC 只读客户端',seller:seller.address,buyer:buyer.address,
-  race:run.id,asset:19,car:{ids:bundle,order:carOrder,balanceDelta:{buyer:transfers[0],seller:transfers[1],fee:transfers[2]}},receipts,browserChecks,
+  room:run.id,asset:19,car:{ids:bundle,order:carOrder,balanceDelta:{buyer:transfers[0],seller:transfers[1],fee:transfers[2]}},receipts,browserChecks,multiplayerScreens,
   funding:{...funding,repeatTransfers:second.transfers.length,externalRpcRejected:true},
   checks:['登录签名绑定站点、地址且只可使用一次','独立 31337 网络在钱包广播前被区块指纹拦截','服务端拒绝替个人钱包发订单','拒签后余额与资产归属保持一致','直接钱包交易和 CR 授权、手续费、回执核对','两个独立钱包成交 500 CR 整车，四件过户且保留装配状态','外部 RPC 服务使用同一账本且禁用演示账户代签']};
  const output=JSON.stringify(report,null,2);

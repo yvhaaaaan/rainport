@@ -3,12 +3,12 @@
     "case": 1,
     "text": "按排名掉落，重开结算与重复抽取保持同一编号",
     "values": {
-      "race": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147",
+      "race": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604",
       "rank": 1,
       "prize": 22,
-      "total": 84.789,
+      "total": 84.75,
       "receipt": {
-        "hash": "0xc5da06e72b378dab5e737e63adce2251194d29bcd2bb6dfc9e1d170259863262",
+        "hash": "0xf7ab040f39e000f4c31777264b379ae788cd408765a9d9568bd844c8994a2f6f",
         "block": 48,
         "status": 1
       },
@@ -20,19 +20,19 @@
     "text": "装车后二跑，来源赛事与首次使用赛事分别可查",
     "values": {
       "prize": 22,
-      "origin": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147",
-      "firstUse": "0xe9b1053adbc71e47fc692e72443ce1f2a41eb11289ff3cc32b9e9d60d645e19a",
+      "origin": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604",
+      "firstUse": "0x724206ea893420e0ac6cd69465d727dd6403eaf24c1dd151b2deac9f5767051d",
       "rank": 1,
       "sectors": [
-        42.435,
-        36.366
+        44.397,
+        41.241
       ],
       "fit": {
-        "hash": "0x2d99a0a752982f2ea41a687281f3e088277fc162fef64a7835aa6d9ecb53397b",
+        "hash": "0x3f7cf9da18240742949cce3401d4416c1c2e9423d4a283fa5d61e8a7b82d610b",
         "block": 49,
         "status": 1
       },
-      "traceSamples": 317
+      "traceSamples": 344
     }
   },
   {
@@ -41,17 +41,17 @@
     "values": {
       "serial": 7,
       "listing": {
-        "hash": "0x8464cdc68efe077dca4faf497f6190635d6d5045da790cc14860d4ddc4ec3aa6",
+        "hash": "0xb784e7c7811d4935af66a3b0b92ce55e94ec6b8d5e24ebc31c96bb563c5fce4e",
         "block": 54,
         "status": 1
       },
       "buy": {
-        "hash": "0xa10f919ad6e65dccb0cd4819fa4644dd15b06e8ea4da6ec3c5c04f43c9a975c4",
+        "hash": "0x992c4b1ab81b2acbc25e910800de4617281ad5f76fadca1a497bdba0717d606d",
         "block": 55,
         "status": 1
       },
       "mountedOn": 5,
-      "originalLap": "0xb356fed33ad97e935db625464807d1b2f0b28a8806974cfe2fd933d8e4bd7147"
+      "originalLap": "0x158a065181cba3b958b39a76ac3979f12e2cccd355edb257956cd53aae8f9604"
     }
   },
   {
@@ -60,12 +60,12 @@
     "values": {
       "escrowDelta": 52,
       "bid": {
-        "hash": "0x9b7213d6d56d8ba0aba77cad8be8efcdec60ed51dc2636f4461184bed89ecd16",
+        "hash": "0x6f7d4db334f87360486394ecb7171e4f4d9d0ca6501cdf496827879933b543dc",
         "block": 57,
         "status": 1
       },
       "filled": {
-        "hash": "0x5ab25a7d739f5560c77691a7566f9bf69735085472ea0dd76b28482d4a7c21a8",
+        "hash": "0xcbacf4146f712b019f7aca204eb192d40c52f7cc90ce9a020f18f90cf39509dc",
         "block": 60,
         "status": 1
       },
@@ -73,7 +73,7 @@
       "excludedOrder": 9,
       "returned": 40,
       "refund": {
-        "hash": "0x755d8a6ecaedd125f365bfa2874d77ebe987aafcccbcee028fc0b3513c0e5b12",
+        "hash": "0xacd5cb5a1536863c7324942cdbee71f055ae7819f4081aee781dc2414b29fd79",
         "block": 62,
         "status": 1
       }
@@ -85,20 +85,20 @@
     "values": {
       "ids": [
         1,
-        22,
+        2,
         3,
-        4
+        22
       ],
       "buyCar": {
-        "hash": "0xaa8956875c260e9aeadcb80ab3a02dc1c5419596fd43ff964b34778ece2a7b6e",
+        "hash": "0xe70866d0d50ef3a90311506966d496c14f53c9672dc96ccf5723c64e140d80fc",
         "block": 65,
         "status": 1
       },
       "seller": 490,
       "buyer": -500,
       "fee": 10,
-      "race": "0x2b4e5eaa5af607503a35baafd3786ae67739b7e93fcfd64292459acf8d8af18e",
-      "total": 81.901
+      "race": "0xe175ddab0728cc99da99bda7da9dfe1992af0122649494de3157039490b101aa",
+      "total": 87.021
     }
   },
   {
@@ -109,13 +109,13 @@
       "attempts": [
         {
           "ok": true,
-          "hash": "0xb1b3d8613e84cb29a407ab4fb36b549e62851ef93167f7260a7de2ec51865629",
+          "hash": "0x5f5799870fc55bed5df560c9dcfef44420bd318c4b6d33459682a6562a660641",
           "block": 70,
           "status": 1
         },
         {
           "ok": false,
-          "hash": "0xced7723055f995cc8489f22693460b2b33fc95ba40895f1718b07fb73b91b80b",
+          "hash": "0x4fae377fb2e1f51ade8430848292e012234b599d5aa53a3b28357fa1a359a2a6",
           "block": 71,
           "status": 0,
           "reason": "OrderClosed"
@@ -135,14 +135,14 @@
     "values": {
       "tire": 3,
       "listed": {
-        "hash": "0x71bb0a82cbf1dbb317bc223349b7c63c5e9b15d4c3ffaa454debdfb05b44b01a",
+        "hash": "0x0c2fd46efbdaccba8cce7e727aa300515ff53c5876e8d97f11451e1877952dc1",
         "block": 72,
         "status": 1
       },
       "detachRejection": {
         "reason": "CarListed",
         "receipt": {
-          "hash": "0x6d4f38b46dc7528a2eaaa825a3d241d2977ecbe77660b9bed888cafd3b8f6250",
+          "hash": "0x3176dce025b6526a37b757f6eb9caae0b66145194f16ada851d019cfbf151baa",
           "block": 73,
           "status": 0,
           "reason": "CarListed"
@@ -151,19 +151,19 @@
       "rejection": {
         "reason": "AssetListed",
         "receipt": {
-          "hash": "0x41b4e69cbc4c8f4c56aef6511bc9f6b753c5b7b070a3889aee9f8df3b3573340",
+          "hash": "0x54d781364537180ec91775bf22cd21fb32be96fbb5a14026f53caf2c894bffaa",
           "block": 74,
           "status": 0,
           "reason": "AssetListed"
         }
       },
       "cancelled": {
-        "hash": "0x8e137deaff15ed35bee9a4aa898f3859b84c7157982ccdd516c18d8dcaccf6d9",
+        "hash": "0xaa1465e463231f1b0402e9b37d0decefd546d251a1fdd0a31245f3cf024e315c",
         "block": 75,
         "status": 1
       },
       "relist": {
-        "hash": "0x759a2598f5396498206c6d9d08e0cbb8966c8d877b9e6f3721d83ac034aaf8d8",
+        "hash": "0xe4cbfb7c3e89934218a0993f94872900b386d6f0008cb39af9c47432b23a9fa6",
         "block": 77,
         "status": 1
       }

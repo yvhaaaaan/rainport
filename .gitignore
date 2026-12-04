@@ -4,6 +4,7 @@
 /data-public-evm/
 /.evm-deploy/
 /.evm-classroom/
+/.evm-multiplayer/
 /data-fabric/
 /runtime/
 /.starting-*/
