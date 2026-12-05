@@ -10,13 +10,16 @@ import {paintFinishes} from './paint-finishes.mjs';
 const chassisColors=[0x258d82,0x4779b4,0xb24f49,0x7461a0,0x467fa9,0x9b843e];
 const borrowedColor=0xed733d;
 const standardParts=[1,3,5];
+export const assemblyOffsets={engine:.92,wheel:.42,wing:.52};
 
 function carAppearance(config,spec=standardParts,carType='gt',paint=0,sticker=0){
  const serial=Number(config?.[0]);
  const chassisId=Number.isSafeInteger(serial)&&serial>0?serial:0;
- return {chassisId,sticker:stickerDesigns[sticker]?sticker:0,color:paintFinishes[paint]?.color??(chassisId?chassisColors[(chassisId-1)%chassisColors.length]:borrowedColor),
+ const shell=spec[3],rawShell=spec.length>3&&!paint;
+ const finish=rawShell?(shell===8?0x636c74:0xaeb2ad):paintFinishes[paint]?.color;
+ return {chassisId,rawShell,sticker:stickerDesigns[sticker]?sticker:0,color:finish??(chassisId?chassisColors[(chassisId-1)%chassisColors.length]:borrowedColor),
   plate:chassisId?'#'+String(chassisId).padStart(3,'0'):'借用',spec,carType:normalizeCarType(carType),
-  partVariants:[partVariant(config?.[1]),partVariant(config?.[2]),partVariant(config?.[3])]};
+  partVariants:spec.map((_,index)=>partVariant(config?.[index+1]))};
 }
 
 // Coordinates are in the chassis frame: metres, positive Z towards the nose.

@@ -41,8 +41,21 @@ async function withWalletScreen({url,profile,provider,compatible=false},test){
     on(event,callback){listeners.set(event,callback)},
     removeListener(event,callback){if(listeners.get(event)===callback)listeners.delete(event)},
     async request({method,params=[]}){
+     if(method==='personal_sign'&&window.qaRequireAccount){throw Object.assign(Error('The requested account and/or method has not been authorized by the user.'),{code:4100})}
+     if(method==='wallet_requestPermissions'&&window.qaRequireAccount){
+      if(JSON.stringify(params)!=='[{"eth_accounts":{}}]')throw Error('Expected account access permissions');
+      window.qaReauthorized=(window.qaReauthorized||0)+1;
+      if(!window.qaHoldPermission)window.qaRequireAccount=false;
+      return [{parentCapability:'eth_accounts'}];
+     }
+     if(method==='wallet_switchEthereumChain'&&window.qaRpcPaused){window.qaRpcPaused=false;throw Object.assign(Error('RPC endpoint returned too many errors, retrying in 0.43 minutes. Consider using a different RPC endpoint.'),{code:-32002})}
      if(method==='eth_chainId'&&!sessionStorage.getItem('qa-network-ready'))return '0x1';
-     if(method==='wallet_switchEthereumChain')throw Object.assign(Error('Unrecognized chain'),{code:4902});
+     if(method==='wallet_addEthereumChain'){window.qaNetworkAdded=params[0];return null}
+     if(method==='wallet_switchEthereumChain'){
+      if(sessionStorage.getItem('qa-network-ready'))return null;
+      if(window.qaNetworkAdded?.chainId!==params[0].chainId)throw Object.assign(Error('Unrecognized chain'),{code:4902});
+      window.qaRpcPaused=false;window.qaNetworkReady();return null;
+     }
      if(method==='eth_accounts'&&sessionStorage.getItem('qa-wallet-locked'))return [];
      return new Promise((ok,fail)=>{const id=++n;outstanding.set(id,[ok,fail]);walletRPC(JSON.stringify({id,method,params}))});
     }
@@ -71,12 +84,14 @@ async function withWalletScreen({url,profile,provider,compatible=false},test){
  }finally{ws?.close();browser.kill()}
 }
 export function checkWalletScreen(options){
- const {provider,address,allowance,rpcUrl}=options;
+ const {provider,address,allowance,rpcUrl,chainId}=options;
  return withWalletScreen(options,async({call,js,click,deadline})=>{
-  await click('钱包');await deadline(()=>js('document.querySelector("main h2")?.textContent==="钱包"'),'钱包页面已打开');await click('连接 MetaMask');
-  await deadline(()=>js('(()=>{const text=document.querySelector(".dialog")?.textContent;return text?.includes("选择游戏网络")&&text.includes("31337")&&text.includes('+JSON.stringify(rpcUrl)+')})()'),'提示本地测试链参数');
-  await js('window.qaNetworkReady()');await click('重新连接');
+  await click('钱包');await deadline(()=>js('document.querySelector("main h2")?.textContent==="钱包"'),'钱包页面已打开');await js('window.qaRpcPaused=true');await click('连接 MetaMask');
+  await deadline(()=>js('document.querySelector(".dialog")?.textContent.includes("26 秒")'),'显示钱包给出的 RPC 冷却时间');
+  await click('在 MetaMask 添加正确的 RPC');
   await deadline(()=>js('document.querySelector("main h2")?.textContent==="MetaMask 钱包" && document.querySelector("main").textContent.includes('+JSON.stringify(address)+')'),'显示独立钱包');
+  assert.deepEqual(await js('window.qaNetworkAdded'),{chainId:'0x'+chainId.toString(16),chainName:'弯道档案装配链',
+   nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[rpcUrl]});
   assert.equal(await js('window.otherWalletCalls'),0);
   provider.rejectOnce();await click('撤销额度');await click('签署并提交');
   await deadline(()=>js('document.querySelector(".dialog")?.textContent.includes("已在钱包中取消签名")'),'拒签反馈');
@@ -87,9 +102,34 @@ export function checkWalletScreen(options){
   await call('Page.reload',{ignoreCache:true});await click('钱包');
   await deadline(()=>js('document.querySelector("main h2")?.textContent==="MetaMask 钱包"'),'刷新钱包状态');
   assert.equal(await js('window.otherWalletCalls'),0);
+  await click('比赛');
+  await js('window.qaRequireAccount=true');
+  await click('快速匹配');
+  await deadline(()=>js('!!document.querySelector("#match-countdown")'),'重获钱包授权后快速匹配');
+  assert.equal(await js('window.qaReauthorized'),1);
+  assert.equal(await js('Boolean(document.querySelector("#room-code, #room-capacity"))'),false);
+  await click('取消匹配');
+  await deadline(()=>js('!!document.querySelector("#carSelect")'),'取消匹配后返回发车区');
   await js('window.qaLockWallet()');
   await deadline(()=>js('document.querySelector(".account")?.textContent.includes("访客")'),'钱包锁定后回到访客');
-  return ['Chrome 双钱包注入模拟通过 EIP-6963 选中 MetaMask 接口并读取独立地址','钱包缺少游戏网络时显示准确的本地 RPC 和链 ID','钱包拒绝签名后授权额度保持 3 CR','再次签署后回执确认，CR 授权实际归零，刷新仍读取所选钱包','所选钱包锁定后退出签名状态，回到访客'];
+  return ['Chrome 双钱包注入模拟通过 EIP-6963 选中 MetaMask 接口并读取独立地址','配置本地链时传递实际的 RPC 和链 ID','钱包 RPC 暂停时从游戏请求加网与切网，按本地节点区块确认连接','钱包拒绝签名后授权额度保持 3 CR','再次签署后回执确认，CR 授权实际归零，刷新仍读取所选钱包','签名遭遇 4100 后请求账户授权，成功进入快速匹配并可以取消','所选钱包锁定后退出签名状态，回到访客'];
+ });
+}
+
+export function checkRaceAuthorization(options){
+ return withWalletScreen({...options,compatible:true},async({js,click,deadline})=>{
+  await click('连接 MetaMask');
+  await deadline(()=>js('Boolean([...document.querySelectorAll("main button")].find(b=>b.textContent==="快速匹配"))'),'连接账户');
+  await js('window.qaRequireAccount=true;window.qaHoldPermission=true');
+  await click('快速匹配');
+  await deadline(()=>js('document.querySelector(".dialog")?.textContent.includes("重新授权并继续")'),'重复 4100 时给出可执行的恢复操作');
+  assert.equal(await js('window.qaReauthorized'),1);
+  await js('window.qaHoldPermission=false');
+  await click('重新授权并继续');
+  await deadline(()=>js('Boolean(document.querySelector("#match-countdown"))'),'重新授权、签名并进入快速匹配');
+  assert.equal(await js('window.qaReauthorized'),2);
+  await click('取消匹配');
+  await deadline(()=>js('Boolean(document.querySelector("#carSelect"))'),'离开匹配');
  });
 }
 
@@ -100,16 +140,20 @@ export async function checkMultiplayerScreens({url,dir,providers,addresses}){
  const wait=p=>Promise.race([p,new Promise((_,reject)=>timeout.addEventListener('abort',()=>reject(Error('双浏览器同步超时')),{once:true}))]);
  const reports=await Promise.all(providers.map((provider,seat)=>withWalletScreen(
   {url,profile:path.join(dir,'driver-'+seat),provider},async({call,js,click,deadline,exceptions})=>{
-   await js('window.qaNetworkReady()');await click('连接 MetaMask');await click('多人房间');
+   await js('window.qaNetworkReady()');await click('连接 MetaMask');
+   await deadline(()=>js('Array.from(document.querySelectorAll("main button")).some(b=>b.textContent==="快速匹配")'),'MetaMask 连接完毕');
+   await click('好友房间');
    if(!seat){
-    await click('创建房间');
+    await click('创建好友房');
     await deadline(()=>js('Boolean(document.querySelector("#room-code"))'),'生成房间码');
     ready.resolve(await js('document.querySelector("#room-code").textContent'));
+    await deadline(()=>js('document.querySelector(".multiplayer-room")?.textContent.includes("2 名车手")'),'好友入场');
+    await click('立即发车');
    }else{
     const code=await wait(ready.promise);
     await js('document.querySelector("#join-code").value='+JSON.stringify(code));await click('加入房间');
    }
-   const cockpit=async()=>deadline(()=>js('document.querySelector("#race-car")?.textContent.includes("2 人联机") && !!document.querySelector(".peer-list b")?.textContent'),'对手出现在驾驶界面');
+   const cockpit=async()=>deadline(()=>js('document.querySelector("#race-car")?.textContent.includes("2 人 / 6 AI") && !!document.querySelector(".peer-list b")?.textContent'),'对手出现在驾驶界面');
    await cockpit();
    const peer=addresses[1-seat],label=peer.slice(0,6)+'…'+peer.slice(-4);
    assert.ok(await js('document.querySelector(".peer-list").textContent.includes('+JSON.stringify(label)+')'));
@@ -205,7 +249,7 @@ export function checkStickerPreviews(options){
  return withWalletScreen(options,async({call,js,click,deadline,exceptions})=>{
   await click('本场奖池');
   assert.equal(await js('document.querySelectorAll(".sticker-pool span").length'),20);
-  assert.ok(await js('document.querySelector(".dialog").textContent.includes("掉率 5%")&&document.querySelector(".dialog").textContent.includes("20 款各占 5%")'));
+  assert.ok(await js('document.querySelector(".dialog").textContent.includes("进入普通档后，贴纸箱占 1/13")&&document.querySelector(".dialog").textContent.includes("20 款各占 5%")'));
   if(!options.compatible){
    const clip=await js('(()=>{const grid=document.querySelector(".sticker-pool"),h=grid.previousElementSibling.previousElementSibling;grid.scrollIntoView({block:"end"});const a=h.getBoundingClientRect(),b=grid.getBoundingClientRect();return {x:a.left+scrollX,y:a.top+scrollY,width:b.width,height:b.bottom-a.top,scale:1}})()');
    const screenshot=await call('Page.captureScreenshot',{format:'png',clip,fromSurface:true});

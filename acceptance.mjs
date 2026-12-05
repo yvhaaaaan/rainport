@@ -74,7 +74,7 @@ async function exportLedger() {
 try {
  const {launch} = await import('./server.mjs');
  report.stage = '编译、部署和初始化';
- h = await launch({listen: false, showcase: false});
+ h = await launch({listen: false, showcase: false, seedMarket:'parts'});
  fs.copyFileSync(path.join(process.env.RAINPORT_DATA, 'compiled.json'), path.join(runDir, 'compiled.json'));
  report.stage = '运行七项验收';
  await runSeven({

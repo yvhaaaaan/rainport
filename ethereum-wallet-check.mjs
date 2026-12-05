@@ -56,13 +56,25 @@ try{
   if(method==='eth_requestAccounts')return [seller.address];
   if(method==='eth_chainId')return '0x1';
   assert.equal(method,'wallet_switchEthereumChain');
-  assert.deepEqual(params,[{chainId:'0x7a69'}]);
+  assert.deepEqual(params,[{chainId:'0x'+network.chainId.toString(16)}]);
   throw Object.assign(Error('Unrecognized chain'),{code:4902});
  }};
  await assert.rejects(selectPersonalWallet(unenrolled,network),error=>
-  error.code==='RAINPORT_UNKNOWN_NETWORK'&&error.message.includes('31337')&&error.message.includes(network.localRpcUrl));
+  error.code==='RAINPORT_UNKNOWN_NETWORK'&&error.message.includes(String(network.chainId))&&error.message.includes(network.localRpcUrl));
+ // An existing local network can have another display symbol. Re-adding it would fail in MetaMask.
+ const setupCalls=[];
+ const enrolled={async request(req){
+  setupCalls.push(req.method);
+  if(req.method==='wallet_switchEthereumChain'){assert.deepEqual(req.params,[{chainId:'0x'+network.chainId.toString(16)}]);return null}
+  assert.notEqual(req.method,'wallet_addEthereumChain');
+  return s.request(req);
+ }};
+ assert.equal(await selectPersonalWallet(enrolled,network,{configureLocal:true}),seller.address);
+ assert.equal(setupCalls[0],'eth_chainId');
+ assert(!setupCalls.includes('wallet_switchEthereumChain'));
+ assert(!setupCalls.includes('eth_requestAccounts'));
  const {default:ganache}=await import('ganache');
- const other=ganache.provider({chain:{chainId:31337,time:new Date('2024-01-01T00:00:00Z')},logging:{quiet:true}});
+ const other=ganache.provider({chain:{chainId:network.chainId,time:new Date('2024-01-01T00:00:00Z')},logging:{quiet:true}});
  let broadcast=false;
  const wrong={request:async ({method,params})=>{
   if(method==='eth_requestAccounts'||method==='eth_accounts')return [seller.address];
@@ -70,8 +82,8 @@ try{
   return other.request({method,params});
  }};
  try{
-  await assert.rejects(selectPersonalWallet(wrong,network),/钱包连接的账本与游戏不同/);
-  await assert.rejects(sendWalletAction(wrong,network,contracts,seller.address,'list',[2,19,100,game.expiry()]),/账本与游戏不同/);
+  await assert.rejects(selectPersonalWallet(wrong,network),{code:'RAINPORT_LEDGER_MISMATCH'});
+  await assert.rejects(sendWalletAction(wrong,network,contracts,seller.address,'list',[2,19,100,game.expiry()]),{code:'RAINPORT_LEDGER_MISMATCH'});
   assert.equal(broadcast,false);
  }finally{await other.disconnect()}
  await assert.rejects(game.api('tx',{wallet:seller.address,fn:'list',args:[2,19,100,game.expiry()]}),/个人钱包/);
@@ -163,7 +175,7 @@ try{
   const {checkWalletScreen,checkMultiplayerScreens,checkStickerPreviews}=await import('./ethereum-wallet-browser-check.mjs');
   await inspect(await sendWalletAction(b,network,contracts,buyer.address,'approveCR',[3]));
   browserChecks=await checkWalletScreen({url:origin,profile:path.join(dir,'chrome'),provider:b,address:buyer.address,
-   allowance:()=>paymentAllowance(b,network,contracts,buyer.address),rpcUrl:network.localRpcUrl});
+   allowance:()=>paymentAllowance(b,network,contracts,buyer.address),rpcUrl:network.localRpcUrl,chainId:network.chainId});
   stickerPreviews=await checkStickerPreviews({url:origin,profile:path.join(dir,'preview'),provider:b});
   await useRewardFixture(game);
   multiplayerScreens=await checkMultiplayerScreens({url:origin,dir,providers:[s,b],addresses:[seller.address,buyer.address]});
@@ -189,7 +201,7 @@ try{
  const report={chainId:network.chainId,network:'隔离 Ganache，外部 RPC 只读客户端',seller:seller.address,buyer:buyer.address,
   room:run.id,asset:19,car:{ids:bundle,order:carOrder,balanceDelta:{buyer:transfers[0],seller:transfers[1],fee:transfers[2]}},receipts,browserChecks,multiplayerScreens,stickerPreviews,
   funding:{...funding,repeatTransfers:second.transfers.length,externalRpcRejected:true},
-  checks:['登录签名绑定站点、地址且只可使用一次','独立 31337 网络在钱包广播前被区块指纹拦截','服务端拒绝替个人钱包发订单','拒签后余额与资产归属保持一致','直接钱包交易和 CR 授权、手续费、回执核对','两个独立钱包成交 500 CR 整车，四件过户且保留装配状态','外部 RPC 服务使用同一账本且禁用演示账户代签']};
+  checks:['登录签名绑定站点、地址且只可使用一次','相同链 ID 的独立网络在钱包广播前被区块指纹拦截','服务端拒绝替个人钱包发订单','拒签后余额与资产归属保持一致','直接钱包交易和 CR 授权、手续费、回执核对','两个独立钱包成交 500 CR 整车，四件过户且保留装配状态','外部 RPC 服务使用同一账本且禁用演示账户代签']};
  const output=JSON.stringify(report,null,2);
  fs.writeFileSync(new URL('./evidence/ethereum-wallet.json',import.meta.url),output+'\n');
  console.log(output);

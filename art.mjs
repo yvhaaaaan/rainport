@@ -100,11 +100,15 @@ const fallbackCanvases=new WeakSet();
 const replacementCanvases=new WeakMap();
 function useFallback(canvas){
  fallbackCanvases.add(canvas);canvas.dataset.renderer='canvas2d';
- // A canvas that has already acquired WebGL cannot acquire a 2D context after
- // a driver reset. Keep old references working while adopting a fresh element.
- if(!canvas.getContext('2d')&&!replacementCanvases.has(canvas)){
-  const replacement=canvas.cloneNode(false);fallbackCanvases.add(replacement);
-  canvas.replaceWith(replacement);replacementCanvases.set(canvas,replacement);
+ if(replacementCanvases.has(canvas))return;
+ // The race loop still holds the original canvas. Keep it attached so a lost
+ // graphics context does not stop rendering and input feedback for the race.
+ if(!canvas.getContext('2d')){
+  const replacement=canvas.cloneNode(false);
+  replacement.removeAttribute('id');
+  canvas.after(replacement);
+  canvas.hidden=true;canvas.setAttribute('aria-hidden','true');
+  replacementCanvases.set(canvas,replacement);
  }
 }
 function releaseTrack(canvas){
@@ -147,7 +151,14 @@ async function prepareTrack(canvas,frame){
 function paint(canvas,r,ghost,attract=false){
  if(!r||attract){fallbackPaint(canvas,r,ghost,attract);return;}
  const world=sceneFor(canvas,r);
- if(world)world.render(r,ghost);else fallbackPaint(replacementCanvases.get(canvas)||canvas,r,ghost);
+ if(world){
+  try{world.render(r,ghost);return;}
+  catch(error){
+   console.warn('赛道图形中断，继续使用兼容画面',error);
+   releaseTrack(canvas);useFallback(canvas);
+  }
+ }
+ fallbackPaint(replacementCanvases.get(canvas)||canvas,r,ghost);
 }
 export {paint,prepareTrack,releaseTrack};
 

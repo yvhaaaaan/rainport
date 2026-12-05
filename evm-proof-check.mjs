@@ -30,15 +30,15 @@ try{
   const backup=await (await fetch(url+'/bundle.json')).json();
   const file=path.join(base,'race.json');fs.writeFileSync(file,JSON.stringify(backup));
   const rpc='http://127.0.0.1:'+h.node.address().port;
-  const expected=JSON.parse((await promisify(execFile)(process.execPath,[path.join(root,'verify-evm.mjs'),file,rpc,'31337',h.meta.Archive])).stdout);
+  const expected=JSON.parse((await promisify(execFile)(process.execPath,[path.join(root,'verify-evm.mjs'),file,rpc,String(h.network.chainId),h.meta.Archive])).stdout);
   assert.equal(expected.verified,true);assert.equal(expected.rulesLocked,true);
   assert.equal(expected.totalMs,Math.round(record.total*1000));assert.equal(expected.rank,record.rank);
   assert.equal(expected.randomness.ready,true);
   const rules=Buffer.from(await(await fetch(url+'/rules.mjs')).arrayBuffer());
   assert.equal(ethers.keccak256(rules),backup.replay.rules.verifier);
   const changed=structuredClone(backup);changed.summary.total+=1;
-  await assert.rejects(verifyProof(changed,h.provider,h.meta.Archive,31337),/摘要不符/);
-  await assert.rejects(verifyProof(backup,h.provider,h.meta.Credits,31337),/地址不匹配/);
+  await assert.rejects(verifyProof(changed,h.provider,h.meta.Archive,h.network.chainId),/摘要不符/);
+  await assert.rejects(verifyProof(backup,h.provider,h.meta.Credits,h.network.chainId),/地址不匹配/);
   const bad=structuredClone(backup.replay);bad.inputs=bad.inputs.filter(row=>!row[1]);
   assert.throws(()=>runInputs(backup.summary,bad),/复算/);
   // Simulate the primary copy becoming unavailable only inside this test's own new directory.

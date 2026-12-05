@@ -12,7 +12,7 @@ contract LocalVRFCoordinator is ISubscriptionCoordinator {
     event RequestParameters(uint256 indexed id,bytes32 keyHash,uint256 subId,uint16 confirmations,uint32 gasLimit,uint32 numWords,bytes extraArgs);
 
     constructor(){
-        require(block.chainid==31337||block.chainid==1337,"DevelopmentChainOnly");
+        require(block.chainid==0x525054||block.chainid==31337||block.chainid==1337,"DevelopmentChainOnly");
         operator=msg.sender;
     }
     function addConsumer(uint256 id,address user) external {

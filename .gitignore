@@ -6,6 +6,10 @@
 /.evm-classroom/
 /.evm-multiplayer/
 /.evm-garage-v8/
+/.evm-rainport/
+/.evm-rainport-grid/
+/.evm-rainport-assembly/
+local-restart-token
 /data-fabric/
 /runtime/
 /.starting-*/

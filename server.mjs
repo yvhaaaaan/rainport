@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {ethers} from 'ethers';
 import {raceSessions} from './ethereum-accounts.mjs';
 import {CURRENT_PHYSICS_VERSION,newRun,sample,input,rank,standings,splitTimes,botPilot,models,validCarType} from './physics.mjs';
-import {COURSES} from './courses.mjs';
+import {COURSES,racePoolVersion} from './courses.mjs';
 import {compiledRules,newRules,readRaceRules,archiveResult,saveContent,evidenceABI} from './evm-proof.mjs';
 import {runInputs} from './evm-rules.mjs';
 import {serveProof,checkedFiles} from './evm-proof-page.mjs';
@@ -16,12 +16,16 @@ import {createEthereumMultiplayer} from './evm-multiplayer.mjs';
 import {migrateStickerCases,readStickerCases} from './sticker-cases.mjs';
 import {multiplayerLedger} from './evm-multi-ledger.mjs';
 import {replayTraffic} from './evm-multi-proof.mjs';
+import {GRID_CHAIN_ID,LEGACY_CHAIN_ID,RAINPORT_CHAIN_ID,localChains} from './local-network.mjs';
+import {raceHardware} from './assembly.mjs';
+import {createRestartToken,ledgerDirectory,runtimeIdentity} from './local-service.mjs';
+import {installLocalCaseUpgrade} from './local-case-upgrade.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)), require=createRequire(import.meta.url);
 const ledgerName='evm';
 if(process.env.RAINPORT_LEDGER&&process.env.RAINPORT_LEDGER!=='evm')throw Error('当前游戏使用以太坊多人联机');
 const remoteRpc=Boolean(process.env.RAINPORT_RPC_URL);
-export const dir=path.resolve(process.env.RAINPORT_DATA||path.join(root,remoteRpc?'data-public-evm':'.evm-garage-v8'));
+export const dir=ledgerDirectory(root);
 fs.mkdirSync(dir,{recursive:true});
 const read=(name,fallback)=>fs.existsSync(path.join(dir,name))?JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')):fallback;
 function write(name,value){const dest=path.join(dir,name);fs.writeFileSync(dest+'.tmp',JSON.stringify(value));fs.renameSync(dest+'.tmp',dest)}
@@ -54,7 +58,7 @@ function clean(e){
 }
 async function evmLedger(listen,seedMarket){
  const {default:solc}=await import('solc');
- let node,provider,manifest,chainId=31337,fromBlock=0;
+ let node,provider,manifest,chainId,fromBlock=0;
  const signers={},wallets={};
  if(remoteRpc){
   if(!process.env.RAINPORT_DEPLOYMENT)throw Error('请设置 RAINPORT_DEPLOYMENT 指向部署清单');
@@ -67,21 +71,29 @@ async function evmLedger(listen,seedMarket){
   if(process.env.RAINPORT_REFEREE_KEY)signers['裁判']=new ethers.Wallet(process.env.RAINPORT_REFEREE_KEY,provider);
  }else{
   const {default:ganache}=await import('ganache');
-  const opts={wallet:{mnemonic:'test test test test test test test test test test test junk',totalAccounts:8,defaultBalance:1000},chain:{chainId,hardfork:'shanghai'},database:{dbPath:path.join(dir,'chain')},logging:{quiet:true},miner:{instamine:'eager'}};
-  node=listen?ganache.server(opts):{provider:ganache.provider(opts)};if(listen)await node.listen(Number(process.env.RPC_PORT||8547),'127.0.0.1');
+  const savedId=read('local-chain-id.json',null);
+  chainId=savedId??(fs.existsSync(path.join(dir,'chain','CURRENT'))?LEGACY_CHAIN_ID:RAINPORT_CHAIN_ID);
+  if(!localChains.includes(chainId))throw Error('无法识别存档的本地链 ID');
+  if(savedId===null)write('local-chain-id.json',chainId);
+  const opts={wallet:{mnemonic:'test test test test test test test test test test test junk',totalAccounts:8,defaultBalance:1000},chain:{chainId,...(chainId!==LEGACY_CHAIN_ID?{networkId:chainId}:{}),hardfork:'shanghai'},database:{dbPath:path.join(dir,'chain')},logging:{quiet:true},miner:{instamine:'eager'}};
+  const rpcPort=Number(process.env.RPC_PORT||(chainId===LEGACY_CHAIN_ID?8547:chainId===GRID_CHAIN_ID?8557:8558));
+  node=listen?ganache.server(opts):{provider:ganache.provider(opts)};if(listen)await node.listen(rpcPort,'127.0.0.1');
   provider=new ethers.BrowserProvider(node.provider,undefined,{cacheTimeout:-1});provider.pollingInterval=60;
   for(const [i,name] of ['裁判','A','B','C','港务车队','手续费'].entries()){signers[name]=await provider.getSigner(i);wallets[name]=await signers[name].getAddress()}
  }
  const code=fs.readFileSync(path.join(root,'Archive.sol'),'utf8');
- const compilerInput={language:'Solidity',sources:{'Archive.sol':{content:code}},settings:{evmVersion:'shanghai',optimizer:{enabled:true,runs:150},viaIR:true,outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}};
+ const compilerInput={language:'Solidity',sources:{'Archive.sol':{content:code}},settings:{evmVersion:'shanghai',optimizer:{enabled:true,runs:150},viaIR:true,outputSelection:{'Archive.sol':{'':['ast'],'*':['abi','evm.bytecode.object','evm.deployedBytecode.object','evm.deployedBytecode.immutableReferences']}}}};
  const buildKey=digest([solc.version(),require('@openzeppelin/contracts/package.json').version,compilerInput]);
  let artifacts=read('build-key.json',null)===buildKey?read('compiled.json',null):null;
  if(!artifacts){
   const compiled=JSON.parse(solc.compile(JSON.stringify(compilerInput),{import:loc=>{try{return {contents:fs.readFileSync(require.resolve(loc),'utf8')}}catch{return {error:'Import missing '+loc}}}}));
   const errors=(compiled.errors||[]).filter(x=>x.severity==='error');if(errors.length)throw Error(errors.map(x=>x.formattedMessage).join('\n'));
-  artifacts=compiled.contracts['Archive.sol'];write('compiled.json',artifacts);write('build-key.json',buildKey);
+  artifacts=compiled.contracts['Archive.sol'];
+  const fields=compiled.sources['Archive.sol'].ast.nodes.flatMap(n=>n.nodes??[]).filter(n=>n.mutability==='immutable');
+  artifacts.immutables=Object.fromEntries(fields.map(n=>[n.id,n.name]));
+  write('compiled.json',artifacts);write('build-key.json',buildKey);
  }
- const meta=remoteRpc?Object.fromEntries(['Archive','Credits','RainportVRF','PaintShop','StickerShop','StickerCases'].filter(k=>manifest[k]).map(k=>[k,ethers.getAddress(manifest[k])])):read('contracts.json',{});
+ const meta=remoteRpc?Object.fromEntries(['Archive','Credits','RainportVRF','PaintShop','StickerShop','StickerCases','RewardCases'].filter(k=>manifest[k]).map(k=>[k,ethers.getAddress(manifest[k])])):read('contracts.json',{});
  if(remoteRpc&&(!meta.Archive||!meta.Credits))throw Error('部署清单缺少 Archive 或 Credits');
  const journal=read('receipts.json',[]);
  const signed=async(w,contract,fn,args=[],submitted,override={})=>{
@@ -105,7 +117,18 @@ async function evmLedger(listen,seedMarket){
  }
  const credits=await deploy('Credits',[['A','B','C','港务车队'].map(w=>wallets[w])]);
  if(!remoteRpc)await deploy('LocalMockRandom',[]);
- const arc=await deploy('Archive',[meta.Credits,wallets['手续费'],meta.LocalMockRandom]);
+ let arc=await deploy('Archive',[meta.Credits,wallets['手续费'],meta.LocalMockRandom]);
+ let poolCount=1;
+ try{poolCount=Number(await arc.coursePoolCount())}catch(error){
+   if(error.code!=='CALL_EXCEPTION'||error.data!=='0x')throw error;
+ }
+ if(!Number.isInteger(poolCount)||poolCount<1)throw Error('节点返回的赛道奖池编号无效');
+ const fullAssembly=poolCount>=9;
+ if(!fullAssembly){
+  const legacy=JSON.parse(JSON.stringify(artifacts.Archive.abi)
+   .replace(/\buint256\[7\]/g,'uint256[4]').replace(/\buint256\[6\]/g,'uint256[3]'));
+  arc=new ethers.Contract(meta.Archive,legacy,signers['裁判']||provider);
+ }
  const paints=!remoteRpc||meta.PaintShop?await deploy('PaintShop',[meta.Archive]):null;
  const legacyStickers=meta.StickerShop?await deploy('StickerShop',[meta.Archive]):null;
  if(legacyStickers&&await legacyStickers.archive()!==meta.Archive)throw Error('旧版贴纸合约与部署清单不符');
@@ -115,6 +138,23 @@ async function evmLedger(listen,seedMarket){
  const stickers=cases??legacyStickers;
  if(stickers&&await stickers.archive()!==meta.Archive)throw Error('贴纸合约绑定了不同的赛车账本');
  if(paints&&await paints.archive()!==meta.Archive)throw Error('车漆合约绑定了不同的赛车账本');
+ let supportsCases=false;
+ if(fullAssembly){
+  try{await arc.rewardCases();supportsCases=true;}
+  catch(error){if(error.code!=='CALL_EXCEPTION'||error.data!=='0x')throw error;}
+ }
+ if(!remoteRpc&&fullAssembly&&poolCount<15&&process.env.RAINPORT_UPGRADE_CASES==='1'){
+  const rewards=meta.RewardCases?await deploy('RewardCases',[]):null;
+  await installLocalCaseUpgrade({node,chainId,dir,provider,arc,paints,cases,rewards,poolCount,artifacts,immutables:artifacts.immutables});
+  poolCount=Number(await arc.coursePoolCount());
+  supportsCases=true;
+ }
+ const rewards=supportsCases&&(!remoteRpc||meta.RewardCases)?await deploy('RewardCases',[meta.Archive,meta.PaintShop,meta.StickerCases]):null;
+ if(rewards){
+  if(!remoteRpc&&await arc.rewardCases()===ethers.ZeroAddress)await signed('裁判',arc,'bindRewardCases',[rewards.target]);
+  if(await arc.rewardCases()!==rewards.target||await rewards.archive()!==arc.target||
+    await rewards.paints()!==paints.target||await rewards.stickers()!==cases.target)throw Error('宝箱合约绑定与当前账本不符');
+ }
  if(remoteRpc){
   wallets['裁判']=await arc.referee();wallets['手续费']=await arc.treasury();
   if((await arc.credits())!==meta.Credits)throw Error('部署清单的 CR 地址与市场合约不符');
@@ -125,12 +165,6 @@ async function evmLedger(listen,seedMarket){
   if(previous===null)write('evm-binding.json',binding);
  }
  const addressOf=w=>w==='访客'?ethers.ZeroAddress:Object.hasOwn(wallets,w)?wallets[w]:ethers.getAddress(w);
- let poolCount=1;
- try{poolCount=Number(await arc.coursePoolCount())}catch(error){
-   // Previously deployed Archives have no capability selector and revert with empty data.
-   if(error.code!=='CALL_EXCEPTION'||error.data!=='0x')throw error;
- }
- if(!Number.isInteger(poolCount)||poolCount<1)throw Error('节点返回的赛道奖池编号无效');
  const framePools=poolCount>=6;
  const courseIds=contractCourses.slice(0,poolCount);
  let stickerCaseRate=0;
@@ -141,15 +175,25 @@ async function evmLedger(listen,seedMarket){
  write('chain-courses.json',courseIds);
  const expiry=()=>Math.floor(Date.now()/1000)+29*86400;
  const op=(w,fn,args,cb,ov)=>signed(w,arc,fn,args,cb,ov);
+ const demoAsks=[[1,14,58],[1,15,65],[2,18,148],[1,16,115],[2,17,38],[3,10,500]];
  if(!remoteRpc&&!read('seeded.json',false)){
    const seeds=[['A',0,0],['A',1,0],['A',3,0],['A',5,0],['B',0,0],['B',2,0],['A',4,0],['B',6,0],['B',3,0],['港务车队',0,0],['港务车队',2,1],['港务车队',4,2],['港务车队',6,1],['港务车队',4,0],['港务车队',4,0],['港务车队',2,1],['港务车队',5,0],['港务车队',4,2],['A',6,1],['C',4,0],['港务车队',3,0]];
+   const installations=[['A',1,[2,7,4]],['B',5,[6,9,8]],['港务车队',10,[11,12,13]]];
+   if(fullAssembly){
+    for(const [owner,,parts] of installations)for(const model of owner==='B'?[8,10,12]:[7,9,11]){
+     seeds.push([owner,model,0]);parts.push(seeds.length);
+    }
+    for(const model of [7,8,9,10,11,12])seeds.push(['港务车队',model,0]);
+   }
    for(let i=Number(await arc.tokenCount());i<seeds.length;i++){const [w,m,e]=seeds[i];await op('裁判','seed',[wallets[w],m,e])}
    for(const w of ['A','B','C','港务车队'])if(await credits.allowance(wallets[w],meta.Archive)===0n)await signed(w,credits,'approve',[meta.Archive,1000000n]);
-   for(const [w,c,ps] of [['A',1,[2,7,4]],['B',5,[6,9,8]],['港务车队',10,[11,12,13]]])for(let i=0;i<3;i++)if(Number((await arc.asset(c)).parts[i])!==ps[i])await op(w,'fit',[c,i,ps[i]]);
+   for(const [w,c,ps] of installations)for(let i=0;i<ps.length;i++)if(Number((await arc.asset(c)).parts[i])!==ps[i])await op(w,'fit',[c,i,ps[i]]);
    if(!await arc.genesisClosed())await op('裁判','seal',[]);
-   for(const [k,t,p] of [[1,14,58],[1,15,65],[2,18,148],[1,16,115],[2,17,38]])if(!(await arc.asset(t)).lockId)await op('港务车队','list',[k,t,p,expiry()]);
-   if(!journal.some(j=>j.fn==='bid'&&j.w==='C'&&j.ok))await op('C','bid',[16,46,expiry()]);
-   if(seedMarket&&!Number((await arc.asset(10)).lockId))await op('港务车队','list',[3,10,500,expiry()]);
+   if(seedMarket){
+    for(const [k,t,p] of demoAsks.slice(0,5))if(!(await arc.asset(t)).lockId)await op('港务车队','list',[k,t,p,expiry()]);
+    if(!journal.some(j=>j.fn==='bid'&&j.w==='C'&&j.ok))await op('C','bid',[16,46,expiry()]);
+    if(seedMarket===true&&!Number((await arc.asset(10)).lockId))await op('港务车队','list',[3,10,500,expiry()]);
+   }
    write('seeded.json',true);
  }
  const genesis=await provider.getBlock(0);
@@ -157,22 +201,26 @@ async function evmLedger(listen,seedMarket){
  const checkpointNumber=remoteRpc?Math.max(0,checkpointHeight-12):checkpointHeight;
  const checkpoint=await provider.getBlock(checkpointNumber);
  if(!genesis?.hash||!checkpoint?.hash)throw Error('无法确认节点区块，请检查 RPC');
- const network={framePools,stickerCaseRate,chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
+ const stickerCasePool=poolCount>=15&&!!rewards;
+ const network={framePools,fullAssembly,paintCasePool:poolCount>=12&&!!rewards,stickerCasePool,
+  stickerCaseRate:stickerCasePool?0:stickerCaseRate,legacyStickerCaseRate:stickerCaseRate,chainId,external:remoteRpc,refereeAvailable:Boolean(signers['裁判']),genesisHash:genesis.hash,
   checkpoint:{number:checkpointNumber,hash:checkpoint.hash},
   localRpcUrl:!remoteRpc&&listen?'http://127.0.0.1:'+node.address().port:null,
   codespace:Boolean(codespaceOrigin)};
  async function asset(id){
   const [a,owner,busy]=await Promise.all([arc.asset(id),arc.ownerOf(id),arc.busyUntil(id)]);
   const origin=a.origin===ethers.ZeroHash?null:a.origin;
-  const originCourseId=origin?contractCourses[(Number((await arc.race(origin,a.first)).pool)-1)%3]:undefined;
+  const caseDriver=origin&&rewards?await arc.caseOriginDriver(id):ethers.ZeroAddress;
+  const originCourseId=origin?contractCourses[(Number((await arc.race(origin,caseDriver===ethers.ZeroAddress?a.first:caseDriver)).pool)-1)%3]:undefined;
   const [paint,sticker]=a.model===0n?await Promise.all([paints?.chassisPaint(id)??0,stickers?.chassisSticker(id)??0]):[0,0];
-  return {id,owner,model:Number(a.model),edition:Number(a.edition),mount:Number(a.mount),lock:Number(a.lockId),parts:a.parts.map(Number),origin,originCourseId,first:a.first,originRank:Number(a.originRank),busy:Number(busy),key:Number(a.model)*4+Number(a.edition),paint:Number(paint),sticker:Number(sticker)};
+  return {id,owner,model:Number(a.model),edition:Number(a.edition),mount:Number(a.mount),lock:Number(a.lockId),parts:a.parts.map(Number),origin,originCourseId,first:a.first,originRank:Number(a.originRank),busy:Number(busy),key:Number(a.model)*4+Number(a.edition),paint:Number(paint),sticker:Number(sticker),
+   ...(a.model===0n&&caseDriver!==ethers.ZeroAddress?{fixedType:'prototype'}:{})};
  }
  async function order(id){const o=await arc.order(id);return {id,kind:Number(o.kind),status:Number(o.status),maker:o.maker,buyer:o.buyer,key:Number(o.key),price:Number(o.price),paid:Number(o.paid),expires:Number(o.expiry),when:Number(o.soldAt),linked:Number(o.linked),ids:o.ids.map(Number).filter(Boolean)}}
  const marketEvents=['Transfer','Opened','Filled','Closed','Fitted'];
- async function events(filter,head){
+ async function events(filter,head,contract=arc){
   const result=[];
-  for(let start=fromBlock;start<=head;start+=1000)result.push(...await arc.queryFilter(filter,start,Math.min(head,start+999)));
+  for(let start=fromBlock;start<=head;start+=1000)result.push(...await contract.queryFilter(filter,start,Math.min(head,start+999)));
   return result;
  }
  const topics=[marketEvents.map(name=>arc.interface.getEvent(name).topicHash)];
@@ -226,6 +274,12 @@ async function evmLedger(listen,seedMarket){
      continue;
     }
     const o=orders[Number(e.args[0])-1];
+    const authored=history.get(e.transactionHash);
+    if(o&&name==='Opened'&&authored?.args){
+     const [kindOrKey,tokenOrPrice,price]=authored.args;
+     o.demo=authored.w==='港务车队'&&authored.fn==='list'&&demoAsks.some(([k,t,p])=>k===Number(kindOrKey)&&t===Number(tokenOrPrice)&&p===Number(price))||
+      authored.w==='C'&&authored.fn==='bid'&&Number(kindOrKey)===16&&Number(tokenOrPrice)===46;
+    }
     attachReceipt(o,e.transactionHash);
     if(name==='Filled'&&o?.linked)attachReceipt(orders[o.linked-1],e.transactionHash);
     if(account!==ethers.ZeroAddress&&!history.has(e.transactionHash)){
@@ -234,19 +288,29 @@ async function evmLedger(listen,seedMarket){
     }
    }
    const height=remoteRpc?Math.max(0,block-12):block;
-   const [balance,allowance,randomSource,tip,palette,loanerPaint,stickerCollection,loanerSticker,stickerCases]=await Promise.all([credits.balanceOf(account),credits.allowance(account,meta.Archive),arc.source(),provider.getBlock(height),paints?.palette(account)??0,paints?.loanerPaint(account)??0,stickers?.collection(account)??0,stickers?.loanerSticker(account)??0,readStickerCases(cases,account)]);
+   const [balance,allowance,randomSource,tip,latest,palette,loanerPaint,stickerCollection,loanerSticker,stickerCases]=await Promise.all([credits.balanceOf(account),credits.allowance(account,meta.Archive),arc.source(),provider.getBlock(height),height===block?null:provider.getBlock(block),paints?.palette(account)??0,paints?.loanerPaint(account)??0,stickers?.collection(account)??0,stickers?.loanerSticker(account)??0,readStickerCases(cases,account)]);
    if(!tip?.hash)throw Error('节点区块暂不可读');
-   return {balance:Number(balance),allowance:allowance.toString(),palette:Number(palette),loanerPaint:Number(loanerPaint),stickerCollection:Number(stickerCollection),loanerSticker:Number(loanerSticker),stickerCases,randomSource,assets,orders,block,transfers,history:Array.from(history.values()).sort((a,b)=>b.b-a.b),
+   const supplies=rewards?await readNumbered(Number(await rewards.count()),async id=>{
+    const [v,owner]=await rewards.supply(id);
+    const assembly=v.kind===3n&&v.result?Array.from(await rewards.assemblyOf(id),Number):undefined;
+    return {id,kind:Number(v.kind),color:Number(v.color),raceId:v.raceId,driver:v.driver,owner,price:Number(v.price),expiry:Number(v.expiry),result:Number(v.result),assembly};
+   }):[];
+   const openedFinishes=rewards?Number(await rewards.openedFinishes(account)):0;
+   const claimedFinishes=openedFinishes?(await events(rewards.filters.FinishOpened(null,account),block,rewards)).map(event=>event.args.raceId):[];
+   const legacyCases=rewards?stickerCases.filter(box=>box.design||!supplies.some(s=>s.kind===2&&s.raceId===box.raceId&&s.driver===account)):stickerCases;
+   return {balance:Number(balance),allowance:allowance.toString(),palette:Number(palette),loanerPaint:Number(loanerPaint),stickerCollection:Number(stickerCollection),loanerSticker:Number(loanerSticker),stickerCases:legacyCases,supplies,openedFinishes,claimedFinishes,randomSource,assets,orders,block,marketTime:Math.max((latest??tip).timestamp,Math.floor(Date.now()/1000)),transfers,history:Array.from(history.values()).sort((a,b)=>b.b-a.b),
     network:{...network,checkpoint:{number:height,hash:tip.hash}}};
  }
  async function receipt(hash){if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('哈希无效');const rc=await provider.send('eth_getTransactionReceipt',[hash]);if(!rc)throw Error('回执尚未生成');return rc}
  return {node,provider,arc,credits,paints,stickers,cases,legacyStickers,settleCase:(id,driver)=>signed('裁判',cases,'settleCase',[id,driver]),awardSticker:(id,driver)=>signed('裁判',stickers,'awardSticker',[id,driver]),awardPaint:(id,driver)=>signed('裁判',paints,'awardPaint',[id,driver]),op,asset,order,race:(id,w)=>arc.race(id,w),events,snapshot,receipt,wallets,addressOf,signers,meta,journal,expiry,courseIds,
+  rewards,boxedRace:(id,driver)=>rewards?arc.boxedFinish(ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['bytes32','address'],[id,driver]))):false,
   network,async stop(){if(remoteRpc)provider.destroy();else if(listen)await node.close();else await node.provider.disconnect()}};
 }
-export async function launch({listen=true,showcase=false,seedMarket=listen&&!showcase}={}){
+export async function launch({listen=true,showcase=false,seedMarket=false,allowLocalRestart=false}={}){
+ const runtime=listen?runtimeIdentity(root,dir):null;
  const ledger=await evmLedger(listen,seedMarket);
  const {wallets,op,asset,order,race,meta,expiry,journal=[]}=ledger;
- const evidenceContract=new ethers.Contract(meta.Archive,evidenceABI,ledger.provider);
+ const evidenceContract=new ethers.Contract(meta.Archive,evidenceABI(ledger.network.fullAssembly),ledger.provider);
  let supportsRules;
  const addressOf=ledger.addressOf;
  const sessions=raceSessions(ledger.network.chainId,meta.Archive);
@@ -265,7 +329,10 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
    if(error.code==='CALL_EXCEPTION')throw Error('当前链使用旧合约，请启动独立的以太坊多人存档或部署新合约');
    throw error;
   }
-  multi=await createEthereumMultiplayer({dir,courseIds:ledger.courseIds,asset,loanerSticker:ledger.stickers?(driver=>ledger.stickers.loanerSticker(driver)):undefined,loanerPaint:ledger.paints?(driver=>ledger.paints.loanerPaint(driver)):undefined,
+  let gridCapacity;
+  try{gridCapacity=Number(await ledger.arc.multiplayerCapacity());}
+  catch(error){if(error.code!=='CALL_EXCEPTION'||error.data!=='0x')throw error;}
+  multi=await createEthereumMultiplayer({dir,courseIds:ledger.courseIds,gridCapacity,fullAssembly:ledger.network.fullAssembly,asset,loanerSticker:ledger.stickers?(driver=>ledger.stickers.loanerSticker(driver)):undefined,loanerPaint:ledger.paints?(driver=>ledger.paints.loanerPaint(driver)):undefined,
     open:manifest=>atomic(()=>raceRegistry.open(manifest)),settle:proof=>atomic(()=>raceRegistry.settle(proof))});
  }
  async function start(w,car,stream=false,carType='gt',courseId){
@@ -276,6 +343,7 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
    return framed(old);
   }
   if(!validCarType(carType))throw Error('车型无效');
+  if(car)carType=(await asset(car)).fixedType??carType;
   courseId??='rainport';
   if(old&&!records.some(v=>v.id===old.id)){
    const previous=await race(old.id,addressOf(w)),stage=Number(previous.stage);
@@ -284,22 +352,22 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
     if(settled.pendingRandomness)throw Error('上一场的奖励正在等待随机数，请稍后查看结算');
    }else if(stage===1)await op('裁判','abandon',[old.id,addressOf(w)]);
   }
-  const id=ethers.hexlify(crypto.randomBytes(32)),pool=contractCourses.indexOf(courseId)+(ledger.network.framePools?4:1);
+  const id=ethers.hexlify(crypto.randomBytes(32)),pool=racePoolVersion(courseId,ledger.network);
   const driverAddress=addressOf(w);
   supportsRules??=await readRaceRules(evidenceContract,id,driverAddress)!==null;
   let rules;
   if(supportsRules){
-   const verifier=await compiledRules();
+   const verifier=await compiledRules(ledger.network.fullAssembly?CURRENT_PHYSICS_VERSION:9);
    saveContent(dir,verifier.source,'.mjs');
-   rules=newRules(carType,courseId,verifier.hash);
+   rules=newRules(carType,courseId,verifier.hash,ledger.network.fullAssembly?CURRENT_PHYSICS_VERSION:9);
    await op('裁判','startVerified',[id,driverAddress,car,pool,digest(rules)]);
   }else if(pool===1)await op('裁判','start',[id,driverAddress,car]);
   else await op('裁判','startCourse',[id,driverAddress,car,pool]);
   const g=await race(id,driverAddress),cfg=g.config.map(Number);
   if(Number(g.pool)!==pool)throw Error('链上赛道奖池与发车选择不一致');
   const hardware=car?await Promise.all(cfg.map(asset)):[];
-  const spec=car?hardware.slice(1).map(p=>p.model):[1,3,5],grades=car?hardware.map(p=>p.edition):[0,0,0,0];
-  const r=newRun(Date.now()+3000,id,w,cfg,spec,CURRENT_PHYSICS_VERSION,carType,courseId,grades);
+  const spec=car?hardware.slice(1).map(p=>p.model):raceHardware(ledger.network.fullAssembly),grades=car?hardware.map(p=>p.edition):cfg.map(()=>0);
+  const r=newRun(Date.now()+3000,id,w,cfg,spec,ledger.network.fullAssembly?CURRENT_PHYSICS_VERSION:9,carType,courseId,grades);
   if(rules)r.rules=rules;
   if(stream)enableControls(r);runs[w]=r;saveRuns();return framed(r);
  }
@@ -369,7 +437,7 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
     const hash=events.at(-1)?.transactionHash;
     if(hash&&!tx.includes(hash))tx.push(hash);
   }
-  const record={...summary,prize:Number(g.prize),summaryHash:g.summary,replayHash:g.replay,configHash:g.configHash,tx};records.push(record);write('records.json',records);return record;
+  const record={...summary,boxedFinish:await ledger.boxedRace(id,driverAddress),prize:Number(g.prize),summaryHash:g.summary,replayHash:g.replay,configHash:g.configHash,tx};records.push(record);write('records.json',records);return record;
  }
  async function replay(id,address,includeTraffic=false){if(!/^0x[0-9a-f]{64}$/.test(id))throw Error('赛事编号无效');
   if(address&&!ethers.isAddress(address))throw Error('车手地址无效');
@@ -379,22 +447,17 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
   const g=await race(id,driver);
   const v=evidenceContract?checkedFiles(dir,id,g,read):read(id+'.json',null);
   if(!v)throw Error('回放文件不存在');
-  const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256[4]','uint16','uint16'],[v.summary.config,v.summary.odds,v.summary.pool]));
+  const cfg=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256['+g.config.length+']','uint16','uint16'],[v.summary.config,v.summary.odds,v.summary.pool]));
   if(v.replay.physicsVersion>=7&&(v.summary.courseId!==contractCourses[(Number(g.pool)-1)%3]||v.replay.courseId!==v.summary.courseId))throw Error('回放赛道与链上奖池不符');
   if(digest(v.summary)!==g.summary||digest(v.replay)!==g.replay||cfg!==g.configHash)throw Error('回放、配置或成绩摘要与链上不符');
   if(includeTraffic&&v.replay.rules?.format==='rainport-multiplayer-v1')return {...v.replay,traffic:replayTraffic(v.replay,driver)};
   return v.replay;
  }
  async function state(w){
-   let data=await ledger.snapshot(w);
-   const expired=(!remoteRpc||ledger.network.refereeAvailable)?data.orders.filter(o=>o.status===1&&o.expires<=Date.now()/1000):[];
-   for(const o of expired){
-    try{await op('裁判','close',[o.id],undefined,{gasLimit:300000n})}
-    catch(e){if((await order(o.id)).status===1)throw e}
-   }
-   if(expired.length)data=await ledger.snapshot(w);
+   const data=await ledger.snapshot(w);
   const active=runs[w]&&!records.some(v=>v.id===runs[w].id)&&(runs[w].pendingRandomness||Date.now()-runs[w].ms<240000)?framed(runs[w]):null;
-   return {...data,wallet:w,address:addressOf(w),wallets,records,contracts:meta,courseIds:ledger.courseIds,network:data.network??ledger.network,active};
+   return {...data,wallet:w,address:addressOf(w),wallets,records,contracts:meta,courseIds:ledger.courseIds,network:data.network??ledger.network,active,
+    runtimeRevision:runtime?.revision};
  }
  const jobs=new Map();
  async function api(route,b,token='',origin='http://127.0.0.1:'+port){
@@ -451,7 +514,7 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
   }
   if(route==='job'){const j=jobs.get(b.id);if(!j)throw Error('交易任务不存在');return j}throw Error('未知请求');
  }
- let httpd,timer,steward;
+ let httpd,timer,steward,restartToken,stopping;
  const settling=new Set();
  if(listen){
   httpd=http.createServer(async(req,res)=>{try{
@@ -464,6 +527,20 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
    const classroom=Boolean(codespaceOrigin&&(host===codespaceOrigin.host||(local&&browserOrigin?.origin===codespaceOrigin.origin)));
    if(!local&&!classroom&&host!==publicOrigin?.host)throw Error('未配置此联机地址');
    if(browserOrigin&&(classroom?browserOrigin.origin!==codespaceOrigin.origin:browserOrigin.host!==host))throw Error('仅接受同源操作');
+   if(req.url==='/api/runtime'&&req.method==='GET'){
+    res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json'});
+    res.end(JSON.stringify({...runtime,restartable:!!restartToken,chainId:ledger.network.chainId,
+     localRpcUrl:ledger.network.localRpcUrl,fullAssembly:ledger.network.fullAssembly}));return;
+   }
+   if(stopping){res.writeHead(503,{Connection:'close'}).end();return;}
+   if(req.url==='/api/runtime/restart'&&req.method==='POST'){
+    if(!local||req.headers.origin||!restartToken||req.headers.authorization!=='Bearer '+restartToken){res.writeHead(403).end();return;}
+    if(multi?.raceInProgress()||settling.size||Object.values(runs).some(r=>!r.done&&Date.now()-r.ms<240000)){
+     res.writeHead(409).end();return;
+    }
+    res.writeHead(202,{Connection:'close'}).end();
+    stop().catch(error=>{console.error('关闭旧服务失败',clean(error));process.exitCode=1});return;
+   }
    if(req.method==='GET'){
     if(req.url.startsWith('/proof/')){
      await serveProof(req,res,{ledger,dir,records,runs,read});return;
@@ -476,13 +553,18 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
     files['/course-racer-profiles.mjs']=['course-racer-profiles.mjs','text/javascript'];
     files['/courses.mjs']=['courses.mjs','text/javascript'];
     files['/car-types.mjs']=['car-types.mjs','text/javascript'];
+    files['/assembly.mjs']=['assembly.mjs','text/javascript'];
+    files['/part-styles.mjs']=['part-styles.mjs','text/javascript'];
     files['/rainport-cover.webp']=['rainport-cover.webp','image/webp'];
     files['/quarry-cover.webp']=['quarry-cover.webp','image/webp'];
     files['/alpine-cover.webp']=['alpine-cover.webp','image/webp'];
     files['/gt27-studio.jpg']=['gt27-studio.jpg','image/jpeg'];
     files['/gt27-workshop.jpg']=['gt27-workshop.jpg','image/jpeg'];
     const selected=Object.hasOwn(files,req.url)?files[req.url]:null;
-    if(selected){res.setHeader('Content-Type',selected[1]+'; charset=utf-8');res.end(fs.readFileSync(path.join(root,selected[0])));return}
+    if(selected){
+     if(/\.(?:mjs|html|css)$/.test(selected[0]))res.setHeader('Cache-Control','no-store');
+     res.setHeader('Content-Type',selected[1]+'; charset=utf-8');res.end(fs.readFileSync(path.join(root,selected[0])));return;
+    }
    }
    if(req.method!=='POST'||!req.url.startsWith('/api/')||!(req.headers['content-type']||'').startsWith('application/json')){res.writeHead(404);res.end();return}
    const route=req.url.slice(5);
@@ -497,7 +579,14 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
    const answer=await api(route,data,bearer,origin);
    res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.end(JSON.stringify(answer));
   }catch(e){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:clean(e)}))}});
-  await new Promise(resolve=>httpd.listen(port,'127.0.0.1',resolve));console.log('雨港已开放 http://127.0.0.1:'+port);
+  try{
+   await new Promise((resolve,reject)=>{
+    httpd.once('error',reject);
+    httpd.listen(port,'127.0.0.1',()=>{httpd.removeListener('error',reject);resolve()});
+   });
+   if(allowLocalRestart&&!remoteRpc&&!codespaceOrigin)restartToken=createRestartToken(dir);
+  }catch(error){await stop();throw error;}
+  console.log('雨港已开放 http://127.0.0.1:'+httpd.address().port);
  }
  if(listen&&ledger.network.refereeAvailable){
   const retryAfter=new Map();
@@ -522,10 +611,13 @@ export async function launch({listen=true,showcase=false,seedMarket=listen&&!sho
     write('showcase.json',true);clearInterval(timer)});
   }catch(e){console.error('展车实录',clean(e))}finally{working=false}},180);
  }
- return {...ledger,state,start,finish,drive,replay,runs,records,api,async stop(){
+ function stop(){
+  return stopping??=(async()=>{
    multi?.stop();clearInterval(timer);clearInterval(steward);
-   if(httpd)await new Promise(done=>httpd.close(done));
-   await lane;await ledger.stop();
- }};
+   try{await lane;await ledger.stop();}
+   finally{if(httpd?.listening)await new Promise(done=>httpd.close(done));}
+  })();
+ }
+ return {...ledger,state,start,finish,drive,replay,runs,records,api,stop};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))launch().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,5 +1,5 @@
 import {ZeroHash} from 'ethers';
-import {courseById} from './courses.mjs';
+import {racePoolVersion} from './courses.mjs';
 import {archiveResult,digestJSON,saveContent} from './evm-proof.mjs';
 import {multiplayerReport,multiplayerRulesSource} from './evm-multi-proof.mjs';
 
@@ -13,7 +13,7 @@ export function multiplayerLedger(ledger,dir,records,write){
     if(prior===commitment)return;
     if(prior!==ZeroHash)throw Error('这场比赛已有其他发车配置');
     await op('裁判','startMultiplayer',[id,players.map(p=>p.id),players.map(p=>p.config),
-      courseById(courseId).poolVersion-(ledger.network.framePools?0:3),commitment]);
+      racePoolVersion(courseId,ledger.network),commitment]);
   }
 
   async function settle({manifest,logs,withdrawals,results,driver}){
@@ -54,8 +54,9 @@ export function multiplayerLedger(ledger,dir,records,write){
         return {...summary,pendingRandomness:true,requestId:String(random.requestId),randomSource:grid.rng};
       }
     }
+    const boxedFinish=await ledger.boxedRace?.(id,driver)??false;
     let paintReward=0;
-    if(ledger.paints){
+    if(!boxedFinish&&ledger.paints){
       paintReward=Number(await ledger.paints.racePaint(id,driver));
       if(!paintReward){
         await ledger.awardPaint(id,driver);
@@ -63,13 +64,13 @@ export function multiplayerLedger(ledger,dir,records,write){
       }
     }
     let stickerReward=0,stickerCase=0;
-    if(ledger.cases){
+    if(!boxedFinish&&ledger.cases){
       stickerCase=Number(await ledger.cases.caseState(id,driver));
       if(!stickerCase){
         await ledger.settleCase(id,driver);
         stickerCase=Number(await ledger.cases.caseState(id,driver));
       }
-    }else if(ledger.stickers){
+    }else if(!boxedFinish&&ledger.stickers){
       stickerReward=Number(await ledger.stickers.raceSticker(id,driver));
       if(!stickerReward){
         await ledger.awardSticker(id,driver);
@@ -80,7 +81,8 @@ export function multiplayerLedger(ledger,dir,records,write){
     const height=Number(await ledger.provider.send('eth_blockNumber',[]));
     const reward=(await ledger.events(arc.filters.Reward(id,driver),height)).at(-1)?.transactionHash;
     if(reward&&!tx.includes(reward))tx.push(reward);
-    const record={...summary,paint:entrant.paint??0,paintReward,sticker:entrant.sticker??0,stickerReward,stickerCase,stickerCaseRate:ledger.network.stickerCaseRate,prize:Number(grid.prize),summaryHash:grid.summary,replayHash:grid.replay,
+    const record={...summary,boxedFinish,paint:entrant.paint??0,paintReward,sticker:entrant.sticker??0,stickerReward,stickerCase,
+      ...(summary.pool<13?{stickerCaseRate:ledger.network.legacyStickerCaseRate??ledger.network.stickerCaseRate}:{}),prize:Number(grid.prize),summaryHash:grid.summary,replayHash:grid.replay,
       configHash:grid.configHash,tx};
     write('records.json',[...records,record]);
     records.push(record);

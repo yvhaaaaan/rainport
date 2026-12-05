@@ -1,20 +1,23 @@
 import {models} from './physics.mjs';
-import {partStyles,partVariant} from './part-styles.mjs';
+import {partCondition,partStyles,partVariant} from './part-styles.mjs';
 import {partThumbnail} from './reward-art.mjs';
 import {renderPartView} from './part-studio.mjs';
+import {frameName} from './frame-designs.mjs';
 
-export function partPicture(model,serial){
-  const variant=partVariant(serial);
-  return '<span class="part-picture"><img alt="" loading="lazy" src="'+partThumbnail(model,variant)+'"><span>'+partStyles[model][variant]+'</span></span>';
+export function partPicture(model,serial,type='gt'){
+  const variant=model?partVariant(serial):0;
+  const style=partStyles[model][variant]??frameName(type);
+  const condition=partCondition(model,variant);
+  return '<span class="part-picture"><img alt="" loading="lazy" src="'+partThumbnail(model,variant,type)+'"><span>'+style+(condition?' · '+condition:'')+'</span></span>';
 }
-export function partInspector(model,serial){
-  return inspectStyle(model,partVariant(serial));
+export function partInspector(model,serial,type='gt'){
+  return inspectStyle(model,model?partVariant(serial):0,type);
 }
-export function inspectStyle(model,variant){
-  const style=partStyles[model][variant];
-  return '<figure class="part-study"><part-inspector data-model="'+model+'" data-variant="'+variant+'" tabindex="0" role="group" aria-label="'+models[model]+' · '+style+'，使用左右方向键旋转">'+
-    '<img src="'+partThumbnail(model,variant)+'" alt="'+style+'"><canvas hidden aria-hidden="true"></canvas></part-inspector>'+
-    '<figcaption><strong>'+style+'</strong><small>左右拖动或按 ← → 旋转</small></figcaption></figure>';
+export function inspectStyle(model,variant,type='gt'){
+  const style=model?partStyles[model][variant]:frameName(type),condition=partCondition(model,variant);
+  return '<figure class="part-study"><part-inspector data-model="'+model+'" data-variant="'+variant+'" data-type="'+type+'" tabindex="0" role="group" aria-label="'+models[model]+' · '+style+'，使用左右方向键旋转">'+
+    '<img src="'+partThumbnail(model,variant,type)+'" alt="'+style+'"><canvas hidden aria-hidden="true"></canvas></part-inspector>'+
+    '<figcaption><strong>'+style+(condition?' · '+condition:'')+'</strong><small>左右拖动或按 ← → 旋转</small></figcaption></figure>';
 }
 
 class PartInspector extends HTMLElement{
@@ -56,7 +59,8 @@ class PartInspector extends HTMLElement{
       const scale=Math.min(devicePixelRatio||1,2,920/box.width);
       const w=Math.round(box.width*scale),h=Math.round(box.height*scale);
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-      if(renderPartView(canvas,Number(this.dataset.model),Number(this.dataset.variant),this.yaw,true)){
+      const model=Number(this.dataset.model);
+      if(renderPartView(canvas,model,Number(this.dataset.variant),this.yaw,true,this.dataset.type,model>=3)){
         canvas.hidden=false;this.querySelector('img').hidden=true;this.setAttribute('data-rotated','');
       }
     });

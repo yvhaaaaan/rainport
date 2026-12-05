@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 game_port=8790
-data_dir="$PWD/.evm-multiplayer"
+data_dir="$PWD/.evm-rainport-assembly"
 log_file="$data_dir/server.log"
 local_url="http://127.0.0.1:$game_port/"
 mkdir -p "$data_dir"
@@ -20,7 +20,7 @@ game_ready() {
   fi
 
   nohup env RAINPORT_LEDGER=evm RAINPORT_RPC_URL= RAINPORT_OPEN_BROWSER=0 \
-    PORT="$game_port" RPC_PORT=8547 RAINPORT_DATA="$data_dir" \
+    PORT="$game_port" RPC_PORT=8558 RAINPORT_DATA="$data_dir" \
     node play.mjs </dev/null >>"$log_file" 2>&1 9>&- &
   game_pid=$!
 

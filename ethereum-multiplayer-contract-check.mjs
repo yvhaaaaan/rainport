@@ -50,7 +50,9 @@ try{
   const pool=2;
   await assert.rejects(archive.connect(driverA).startMultiplayer.staticCall(race,drivers,configs,pool,manifest),/RefereeOnly/);
   await assert.rejects(archive.startMultiplayer.staticCall(race,[drivers[0],drivers[0]],[[1,2,3,4],[0,0,0,0]],pool,manifest),/AlreadyStarted/);
-  await assert.rejects(archive.startMultiplayer.staticCall(race,[drivers[0]],[[1,2,3,4]],pool,manifest),/InvalidGrid/);
+  await archive.startMultiplayer.staticCall(race,[drivers[0]],[[1,2,3,4]],pool,manifest);
+  await assert.rejects(archive.startMultiplayer.staticCall(race,[],[],pool,manifest),/InvalidGrid/);
+  await assert.rejects(archive.startMultiplayer.staticCall(race,Array(9).fill(drivers[0]),Array(9).fill(configs[0]),pool,manifest),/InvalidGrid/);
   const staleConfig=[configs[0],[5,6,7,99],configs[2]];
   await assert.rejects(archive.startMultiplayer.staticCall(race,drivers,staleConfig,pool,manifest),/GridChanged/);
   await assert.rejects(async()=>{

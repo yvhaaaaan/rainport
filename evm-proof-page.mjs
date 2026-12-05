@@ -3,6 +3,7 @@ import {archiveResult,digestJSON,loadContent,restoreResult,verifyProof} from './
 import {multiplayerRulesSource} from './evm-multi-proof.mjs';
 import {stickerDesigns} from './stickers.mjs';
 import {paintFinishes} from './paint-finishes.mjs';
+import {PAINT_CASE_MODEL,STICKER_CASE_MODEL} from './physics.mjs';
 
 export function checkedFiles(dir,id,g,read){
   let files;
@@ -59,7 +60,7 @@ export async function serveProof(req,res,{ledger,dir,records,runs,read}){
     '<main><a href="/">返回游戏</a><h1>赛事核验</h1><section><h2>'+(!result?'复算未通过':result.rulesLocked?'发车规则与本次复算均已核对':'历史赛事 · 输入复算通过')+'</h2>'+
     (failure?'<p>'+esc(failure)+'</p>':!result.rulesLocked?'<p>这场比赛沿用旧合约，发车时未登记验证程序摘要。</p>':'')+
     '<dl>'+row('比赛编号',id)+row('车手地址',driver)+row('名次与用时','第 '+g.rank+' 名 · '+(Number(g.totalMs)/1000).toFixed(3)+' 秒')+row('发车配置',ids.join(' / '))+
-    row('奖励',Number(g.stage)===2?'等待开奖':Number(g.prize)?'#'+g.prize:'未掉落')+
+    row('奖励',Number(g.stage)===2?'等待开奖':Number(g.prize)?'#'+g.prize:random?.model===PAINT_CASE_MODEL?'普通车漆宝箱':random?.model===STICKER_CASE_MODEL?'贴纸宝箱':'未掉落')+
     (awarded?row('完赛车漆',paintFinishes[awarded].name):'')+(caseStatus?row('贴纸宝箱',['','未抽中','待开启','已开启'][caseStatus]):'')+(sticker?row('完赛贴纸',stickerDesigns[sticker].name):'')+
     row('随机源',sourceLabel+' · '+g.rng)+(random?row('随机请求编号',random.requestId):'')+
     (random?.ready?row('链上随机数',random.word??'已返回')+(random.roll!==undefined?row('万分位抽取值',random.roll):''):'')+

@@ -87,8 +87,9 @@ contract ArchiveLabels {
     function render(uint id, uint model, uint edition, bytes32 raceId, address first, uint rank)
         external pure returns (string memory)
     {
-        string[7] memory models = [unicode"H01 潮汐底盘",unicode"E1 港湾引擎",unicode"E3 高速引擎",
-            unicode"T1 公路胎",unicode"R2 雨胎",unicode"W1 短尾翼",unicode"W3 高下压力尾翼"];
+        string[13] memory models = [unicode"H01 潮汐底盘",unicode"E1 港湾引擎",unicode"E3 高速引擎",
+            unicode"T1 公路操控套件",unicode"R2 湿地操控套件",unicode"W1 低阻空力套件",unicode"W3 高下压力空力套件",
+            unicode"B1 铝板素壳",unicode"B2 复材素壳",unicode"C1 双座座舱",unicode"C2 轻量竞赛座舱",unicode"A1 出弯加速套件",unicode"A2 长直道加速套件"];
         string[4] memory editions = [unicode"普通",unicode"精良",unicode"稀有",unicode"传奇"];
         string[4] memory colors = ["#abc4be","#68d7c0","#aeadff","#ffab66"];
         string memory name = string.concat(models[model], " #", id < 10 ? "00" : id < 100 ? "0" : "", id.toString());
@@ -100,8 +101,14 @@ contract ArchiveLabels {
             art = '<path d="M29 41h57l13 10v21H34l-9-10zM40 40l5-11h30l6 11M38 53h43m-40 8h40M20 45v20m82-19v19"/>';
         } else if (model <= 4) {
             art = '<circle cx="64" cy="55" r="27"/><circle cx="64" cy="55" r="14"/><path d="M46 36l6 6m13-14v9m17-2l-6 7m15 13h-9m1 18l-7-7m-12 16v-9m-19 1l7-8m-14-11h9"/>';
-        } else {
+        } else if (model<=6) {
             art = '<path d="M17 40l92-6 4 10-93 10zM18 34v22m94-28v20M38 53l5 20h9l-3-21m28-3l6 22h8l-4-23"/>';
+        } else if (model<=8) {
+            art='<path d="M12 66l12-15 22-7 16-14h26l14 14 14 5 2 17H12zm35-22h53M27 66a9 9 0 1 1 18 0m42 0a9 9 0 1 1 18 0"/>';
+        } else if (model<=10) {
+            art='<path d="M34 70V42l8-11h13l8 11v28zm35 0V42l8-11h13l8 11v28zM39 47l19 16m19-16 16 16"/>';
+        } else {
+            art='<path d="M20 40h26v24H20zm32 6h25v13H52zm31-11h22v35H83zM45 51h8m24 0h6m22-8h9m-9 17h9M27 66v8h65v-4"/>';
         }
         bytes memory svg = abi.encodePacked(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 100"><rect width="128" height="100" rx="6" fill="#142027"/>',
@@ -133,7 +140,7 @@ interface IRandom {
 contract LocalMockRandom is IRandom {
     uint256 private count;
     mapping(uint256=>uint256) private words;
-    constructor(){require(block.chainid==31337||block.chainid==1337,"DevelopmentChainOnly");}
+    constructor(){require(block.chainid==0x525047||block.chainid==0x525054||block.chainid==31337||block.chainid==1337,"DevelopmentChainOnly");}
     function word(bytes32 r,address d) public view returns(uint){
         return uint(keccak256(abi.encode("LOCAL_MOCK_V1",block.chainid,r,d)));
     }
@@ -152,24 +159,24 @@ contract Archive is ERC721, ReentrancyGuard {
     address public immutable treasury;
     IRandom public source;
     uint public tokenCount; uint public orderCount; bool public genesisClosed;
-    struct Asset {uint8 model;uint8 edition;uint mount;uint lockId;uint[3] parts;bytes32 origin;address first;uint8 originRank;}
+    struct Asset {uint8 model;uint8 edition;uint mount;uint lockId;uint[6] parts;bytes32 origin;address first;uint8 originRank;}
     mapping(uint=>Asset) private items;
     enum Kind {None,Model,Serial,Car,Bid}
     enum Status {None,Open,Sold,Cancelled,Expired}
-    struct Order {Kind kind;Status status;address maker;address buyer;uint key;uint price;uint paid;uint expiry;uint soldAt;uint linked;uint[4] ids;}
+    struct Order {Kind kind;Status status;address maker;address buyer;uint key;uint price;uint paid;uint expiry;uint soldAt;uint linked;uint[7] ids;}
     mapping(uint=>Order) private orders;
     mapping(Kind => mapping(uint => LiveOrders.Book)) private books;
     uint private constant MAX_PRICE = 1e9;
-    struct Race {uint8 stage;uint8 rank;uint16 odds;uint16 pool;uint totalMs;uint prize;uint startTime;uint[4] config;bytes32 configHash;bytes32 summary;bytes32 replay;IRandom rng;}
+    struct Race {uint8 stage;uint8 rank;uint16 odds;uint16 pool;uint totalMs;uint prize;uint startTime;uint[7] config;bytes32 configHash;bytes32 summary;bytes32 replay;IRandom rng;}
     mapping(bytes32=>Race) private races;
     mapping(bytes32=>uint256) private rewardRequests;
     mapping(uint=>uint) public busyUntil;
     mapping(uint=>bytes32) private active;
-    event Opened(uint indexed id,address indexed maker,Kind kind,uint price,uint[4] ids);
-    event Filled(uint indexed id,address indexed seller,address indexed buyer,uint price,uint fee,uint[4] ids);
+    event Opened(uint indexed id,address indexed maker,Kind kind,uint price,uint[7] ids);
+    event Filled(uint indexed id,address indexed seller,address indexed buyer,uint price,uint fee,uint[7] ids);
     event Closed(uint indexed id,Status status);
     event Fitted(uint indexed car,uint indexed part,uint slot,uint old);
-    event Grid(bytes32 indexed race,address indexed driver,uint[4] config,bytes32 configHash,uint oddsVersion,uint poolVersion);
+    event Grid(bytes32 indexed race,address indexed driver,uint[7] config,bytes32 configHash,uint oddsVersion,uint poolVersion);
     event Classified(bytes32 indexed race,address indexed driver,uint rank,uint totalMs,bytes32 summary,bytes32 replay);
     event RewardRequested(bytes32 indexed race,address indexed driver,address source,uint256 requestId);
     event Reward(bytes32 indexed race,address indexed driver,uint tier,uint token);
@@ -178,7 +185,7 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     modifier official(){require(msg.sender==referee,"RefereeOnly");_;}
     function setRandomSource(IRandom rng) external official {
-        require(block.chainid==31337||block.chainid==1337,"SourceFixed");
+        require(block.chainid==0x525047||block.chainid==0x525054||block.chainid==31337||block.chainid==1337,"SourceFixed");
         require(address(rng).code.length!=0);source=rng;
     }
     function asset(uint t) external view returns(Asset memory){ownerOf(t);return items[t];}
@@ -193,19 +200,19 @@ contract Archive is ERC721, ReentrancyGuard {
     function _issue(address who,uint8 m,uint8 e,bytes32 r,uint8 rank) internal returns(uint t){
         t=++tokenCount;Asset storage a=items[t];a.model=m;a.edition=e;a.origin=r;a.first=who;a.originRank=rank;_mint(who,t);
     }
-    function seed(address who,uint8 m,uint8 e) external official returns(uint){require(!genesisClosed&&m<=6&&e<4);return _issue(who,m,e,0,0);}
+    function seed(address who,uint8 m,uint8 e) external official returns(uint){require(!genesisClosed&&m<=12&&e<4);return _issue(who,m,e,0,0);}
     function seal() external official {genesisClosed=true;}
     function _free(uint t) internal view {
         Asset storage a=items[t];
         require(a.lockId==0,"AssetListed");require(a.mount==0,"PartMounted");require(busyUntil[t]<=block.timestamp,"CarRacing");
-        require(a.parts[0]==0&&a.parts[1]==0&&a.parts[2]==0,"CarAssembled");
+        for(uint i=0;i<6;i++)require(a.parts[i]==0,"CarAssembled");
     }
     function _update(address to,uint t,address auth) internal override returns(address){
         if(_ownerOf(t)!=address(0)) _free(t);
         return super._update(to,t,auth);
     }
     function fit(uint c,uint s,uint t) external {
-        Asset storage car=items[c];require(ownerOf(c)==msg.sender&&car.model==0&&s<3,"NotYourChassis");
+        Asset storage car=items[c];require(ownerOf(c)==msg.sender&&car.model==0&&s<6,"NotYourChassis");
         require(car.lockId==0,"CarListed");require(busyUntil[c]<=block.timestamp,"CarRacing");
         if(t!=0){require(ownerOf(t)==msg.sender&&items[t].model>0&&(items[t].model-1)/2==s,"IncompatiblePart");_free(t);}
         uint old=car.parts[s];if(old!=0)items[old].mount=0;car.parts[s]=t;if(t!=0)items[t].mount=c;
@@ -236,9 +243,9 @@ contract Archive is ERC721, ReentrancyGuard {
     function list(Kind k,uint t,uint price,uint expiry) external nonReentrant returns(uint id){
         require(ownerOf(t)==msg.sender,"NotOwner");Asset storage a=items[t];
         if(k==Kind.Car){require(a.model==0&&a.lockId==0&&busyUntil[t]<=block.timestamp,"CarUnavailable");}
-        else {require((k==Kind.Model||k==Kind.Serial)&&a.model>0,"PartOnly");_free(t);}
+        else {require(k==Kind.Model||k==Kind.Serial,"PartOnly");_free(t);}
         id=_new(k,_key(t),price,expiry);Order storage o=orders[id];o.ids[0]=t;a.lockId=id;
-        if(k==Kind.Car)for(uint i=0;i<3;i++){
+        if(k==Kind.Car)for(uint i=0;i<6;i++){
             uint p=a.parts[i];require(p!=0&&ownerOf(p)==msg.sender&&items[p].lockId==0&&items[p].mount==t,"IncompleteCar");
             items[p].lockId=id;o.ids[i+1]=p;
         }
@@ -250,7 +257,7 @@ contract Archive is ERC721, ReentrancyGuard {
         }
     }
     function bid(uint key,uint price,uint expiry) external nonReentrant returns(uint id){
-        require(key>=4&&key<28,"UnknownSpec");id=_new(Kind.Bid,key,price,expiry);
+        require(key<52,"UnknownSpec");id=_new(Kind.Bid,key,price,expiry);
         require(credits.transferFrom(msg.sender,address(this),price));
         emit Opened(id,msg.sender,Kind.Bid,price,orders[id].ids);
         uint ask=best(Kind.Model,key,price,msg.sender);
@@ -274,7 +281,7 @@ contract Archive is ERC721, ReentrancyGuard {
         _removeResting(id);
         o.status=Status.Sold;o.buyer=buyer;o.paid=price;o.soldAt=block.timestamp;
         uint fee=price*2/100;_pay(buyer,o.maker,escrow,price-fee);_pay(buyer,treasury,escrow,fee);
-        for(uint i=0;i<(o.kind==Kind.Car?4:1);i++){
+        for(uint i=0;i<(o.kind==Kind.Car?7:1);i++){
             uint t=o.ids[i];require(items[t].lockId==id&&ownerOf(t)==o.maker,"DeliveryChanged");
             items[t].lockId=0;
             // Only this atomic bundle path may move mounted NFTs. No receiver callbacks intervene.
@@ -293,30 +300,57 @@ contract Archive is ERC721, ReentrancyGuard {
         _removeResting(id);
         o.status=expired?Status.Expired:Status.Cancelled;
         if(o.kind==Kind.Bid)require(credits.transfer(o.maker,o.price));
-        else for(uint i=0;i<(o.kind==Kind.Car?4:1);i++)items[o.ids[i]].lockId=0;
+        else for(uint i=0;i<(o.kind==Kind.Car?7:1);i++)items[o.ids[i]].lockId=0;
         emit Closed(id,o.status);
     }
-    function coursePoolCount() external pure returns(uint16){return 6;}
+    function coursePoolCount() external pure returns(uint16){return 15;}
     mapping(bytes32=>bytes32) public raceRules;
     mapping(bytes32=>bytes32) public multiplayerManifest;
     mapping(bytes32=>bool) private hasSoloGrid;
     mapping(bytes32=>uint256) private classifiedRanks;
+    address public rewardCases;
+    mapping(bytes32=>bool) public boxedFinish;
+    mapping(uint=>bool) public harborPrototype;
+    mapping(uint=>address) public caseOriginDriver;
+    uint8 public constant PAINT_CASE_MODEL=13;
+    mapping(bytes32=>bool) public paintCasePrize;
+    uint8 public constant STICKER_CASE_MODEL=14;
+    mapping(bytes32=>bool) public stickerCasePrize;
+    function bindRewardCases(address issuer) external official {
+        require(rewardCases==address(0)&&issuer.code.length!=0);
+        require(address(RewardCases(issuer).archive())==address(this));
+        rewardCases=issuer;
+    }
+    function issuePrototype(address owner,bytes32 raceId,address driver) external returns(uint[7] memory ids) {
+        require(msg.sender==rewardCases);
+        uint8 rank=races[entry(raceId,driver)].rank;
+        ids[0]=_issue(owner,0,0,raceId,rank);
+        caseOriginDriver[ids[0]]=driver;
+        harborPrototype[ids[0]]=true;
+        for(uint i=0;i<6;i++){
+            uint part=_issue(owner,uint8(1+2*i),0,raceId,rank);
+            caseOriginDriver[part]=driver;
+            ids[i+1]=part;items[part].mount=ids[0];items[ids[0]].parts[i]=part;
+            emit Fitted(ids[0],part,i,0);
+        }
+    }
     event RulesLocked(bytes32 indexed race,address indexed driver,bytes32 manifestHash);
     event MultiplayerGrid(bytes32 indexed race,bytes32 indexed manifestHash,uint256 driverCount);
+    function multiplayerCapacity() external pure returns(uint8){return 8;}
     function startVerified(bytes32 r,address d,uint car,uint16 pool,bytes32 manifestHash) external official{
-        require(manifestHash!=bytes32(0)&&pool>=1&&pool<=6,"InvalidManifest");
+        require(manifestHash!=bytes32(0)&&pool>=1&&pool<=15,"InvalidManifest");
         _reserveSolo(r);
         _startVerified(r,d,car,pool,manifestHash);
     }
     function startMultiplayer(
-        bytes32 r,address[] calldata drivers,uint256[4][] calldata configurations,uint16 pool,bytes32 manifestHash
+        bytes32 r,address[] calldata drivers,uint256[7][] calldata configurations,uint16 pool,bytes32 manifestHash
     ) external official{
-        require(r!=0&&manifestHash!=0&&pool>=1&&pool<=6,"InvalidManifest");
-        require(drivers.length>=2&&drivers.length<=4&&drivers.length==configurations.length,"InvalidGrid");
+        require(r!=0&&manifestHash!=0&&pool>=1&&pool<=15,"InvalidManifest");
+        require(drivers.length!=0&&drivers.length<=8&&drivers.length==configurations.length,"InvalidGrid");
         require(multiplayerManifest[r]==0&&!hasSoloGrid[r],"RaceAlreadyReserved");
         multiplayerManifest[r]=manifestHash;
         for(uint256 i;i<drivers.length;++i){
-            uint256[4] calldata configuration=configurations[i];
+            uint256[7] calldata configuration=configurations[i];
             address driver=drivers[i];
             _startVerified(r,driver,configuration[0],pool,manifestHash);
             require(races[entry(r,driver)].configHash==keccak256(abi.encode(configuration,uint16(1),pool)),"GridChanged");
@@ -334,15 +368,17 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     function start(bytes32 r,address d,uint car) external official{_reserveSolo(r);_start(r,d,car,1);}
     function startCourse(bytes32 r,address d,uint car,uint16 pool) external official{
-        require(pool>=1&&pool<=6,"InvalidCourse");_reserveSolo(r);_start(r,d,car,pool);
+        require(pool>=1&&pool<=15,"InvalidCourse");_reserveSolo(r);_start(r,d,car,pool);
     }
     function _start(bytes32 r,address d,uint car,uint16 pool) internal{
         bytes32 k=entry(r,d);Race storage g=races[k];require(g.stage==0&&d!=address(0),"AlreadyStarted");
         g.stage=1;g.startTime=block.timestamp;g.odds=1;g.pool=pool;g.rng=source;
+        require(pool<10||rewardCases!=address(0),"MissingRewardCases");
+        if(rewardCases!=address(0))boxedFinish[k]=true;
         if(car!=0){
             require(ownerOf(car)==d&&items[car].model==0&&items[car].lockId==0&&busyUntil[car]<=block.timestamp,"CarUnavailable");
             g.config[0]=car;
-            for(uint i=0;i<3;i++){uint p=items[car].parts[i];require(p!=0&&items[p].lockId==0,"IncompleteCar");g.config[i+1]=p;}
+            for(uint i=0;i<6;i++){uint p=items[car].parts[i];require(p!=0&&items[p].lockId==0,"IncompleteCar");g.config[i+1]=p;}
             busyUntil[car]=block.timestamp+300;active[car]=k;
         }
         g.configHash=keccak256(abi.encode(g.config,g.odds,g.pool));emit Grid(r,d,g.config,g.configHash,g.odds,pool);
@@ -374,10 +410,27 @@ contract Archive is ERC721, ReentrancyGuard {
     }
     function rewardModel(uint16 pool,uint8 edition,uint pick) public pure returns(uint8){
         require(edition<4,"InvalidEdition");
+        if(pool>=10&&pool<=15){
+            bool includesSticker=pool>=13;
+            if(includesSticker)pool-=3;
+            if(edition==0){
+                uint hardware=pool==10?11:9;
+                pick%=hardware+(includesSticker?2:1);
+                if(pick==hardware)return PAINT_CASE_MODEL;
+                if(pick>hardware)return STICKER_CASE_MODEL;
+            }
+            pool-=3;
+        }
+        if(pool>=7&&pool<=9){
+            pool-=3;
+            uint legacyChoices=pool==4?(edition==0?5:4):3;
+            pick%=legacyChoices+6;
+            if(pick>=legacyChoices)return uint8(7+pick-legacyChoices);
+        }
         if(pool>=4 && pool<=6){
             uint choices=pool==4?(edition==0?5:4):3;
             pick=pick%choices;
-            if(pick==choices-1)return 0; // A newly minted bare chassis, all three slots empty.
+            if(pick==choices-1)return 0; // A newly minted bare chassis, all six slots empty.
             pool-=3;
         }
         if(pool==2)return pick%2==0?(edition==0?1:2):3;
@@ -405,7 +458,10 @@ contract Archive is ERC721, ReentrancyGuard {
         if(!ready)return 0;
         g.stage=3;uint8 e=tier(g.rank,rnd%10000);
         if(e!=0){
-            g.prize=_issue(d,rewardModel(g.pool,e-1,rnd/10000),e-1,r,g.rank);
+            uint8 model=rewardModel(g.pool,e-1,rnd/10000);
+            if(model==PAINT_CASE_MODEL)paintCasePrize[k]=true;
+            else if(model==STICKER_CASE_MODEL)stickerCasePrize[k]=true;
+            else g.prize=_issue(d,model,e-1,r,g.rank);
         }
         emit Reward(r,d,e,g.prize);return g.prize;
     }
@@ -444,6 +500,7 @@ contract PaintShop is RaceCosmetics {
     function awardPaint(bytes32 raceId, address driver) external returns (uint8 color) {
         color = racePaint[raceId][driver];
         if (color != 0) return color;
+        require(!archive.boxedFinish(archive.entry(raceId,driver)),"OpenPaintCase");
         color = drawCosmetic(raceId, driver, "RAINPORT_PAINT_V1", COLORS);
         racePaint[raceId][driver] = color;
         palette[driver] |= uint256(1) << color;
@@ -459,6 +516,10 @@ contract PaintShop is RaceCosmetics {
             chassisPaint[chassis] = color;
         }
         emit Painted(msg.sender, chassis, color);
+    }
+    function redeemColor(address owner,uint8 color) external {
+        require(msg.sender==archive.rewardCases()&&color>0&&color<=COLORS);
+        palette[owner]|=uint256(1)<<color;
     }
 }
 
@@ -496,7 +557,7 @@ contract StickerShop is RaceCosmetics {
 
 contract StickerCases is RaceCosmetics {
     uint8 public constant DESIGNS = 20;
-    enum Status { Unsettled, Missed, Sealed, Opened }
+    enum Status { Unsettled, Missed, Sealed, Opened, Exported }
     mapping(bytes32 => mapping(address => Status)) public caseState;
     mapping(bytes32 => mapping(address => uint8)) public raceSticker;
     mapping(address => uint256) public collection;
@@ -543,6 +604,7 @@ contract StickerCases is RaceCosmetics {
         require(ready && msg.sender == archive.referee(), "RefereeOnly");
         status=caseState[raceId][driver];
         if(status!=Status.Unsettled) return status;
+        require(!archive.boxedFinish(archive.entry(raceId,driver)),"OpenFinishCase");
         uint8 roll=drawCosmetic(raceId,driver,"RAINPORT_STICKER_CASE_V2",CASE_DENOMINATOR);
         bool received=roll==1;
         status=received ? Status.Sealed : Status.Missed;
@@ -561,6 +623,14 @@ contract StickerCases is RaceCosmetics {
         collection[msg.sender] |= uint256(1) << design;
         emit CaseOpened(raceId,msg.sender,design);
     }
+    function exportSealed(bytes32 raceId,address owner) external {
+        require(msg.sender==archive.rewardCases()&&caseState[raceId][owner]==Status.Sealed);
+        caseState[raceId][owner]=Status.Exported;
+    }
+    function grantSticker(address owner,uint8 design) external {
+        require(msg.sender==archive.rewardCases()&&design>0&&design<=DESIGNS);
+        collection[owner]|=uint256(1)<<design;
+    }
 
     function casesOf(address driver,uint offset) external view returns(bytes32[] memory ids,uint8[] memory designs) {
         bytes32[] storage cases=awardedCases[driver];
@@ -578,5 +648,110 @@ contract StickerCases is RaceCosmetics {
         if(chassis==0) loanerSticker[msg.sender]=design;
         else {checkChassis(chassis); chassisSticker[chassis]=design;}
         emit StickerApplied(msg.sender,chassis,design);
+    }
+}
+
+// Sealed secondary cases and unused paint are individually owned and quoted in CR.
+contract RewardCases is ERC721, ReentrancyGuard {
+    enum Kind { None, PaintCase, StickerCase, CarCase, Paint }
+    struct Supply { Kind kind; uint8 color; bytes32 raceId; address driver; uint price; uint expiry; uint result; }
+    Archive public immutable archive;
+    PaintShop public immutable paints;
+    StickerCases public immutable stickers;
+    uint public count;
+    uint public constant CAR_DENOMINATOR=10000;
+    mapping(uint=>Supply) private supplies;
+    mapping(bytes32=>mapping(address=>uint[3])) private finishes;
+    mapping(address=>uint) public openedFinishes;
+    mapping(uint=>uint[7]) private assemblies;
+    mapping(bytes32=>mapping(address=>uint)) public exportedSticker;
+    mapping(bytes32=>mapping(address=>bool)) private claimed;
+    event FinishOpened(bytes32 indexed raceId,address indexed driver,uint paintBox,uint stickerBox,uint carBox);
+    event SupplyOpened(uint indexed id,address indexed owner,uint result);
+    event Quoted(uint indexed id,address indexed seller,uint price,uint expiry);
+    event Purchased(uint indexed id,address indexed buyer,address indexed seller,uint price);
+    constructor(Archive registry,PaintShop paintShop,StickerCases stickerShop) ERC721("Rainport Supplies","RPBOX"){
+        require(address(paintShop.archive())==address(registry)&&address(stickerShop.archive())==address(registry));
+        archive=registry;paints=paintShop;stickers=stickerShop;
+    }
+    function supply(uint id) external view returns(Supply memory,address){return(supplies[id],_ownerOf(id));}
+    function finishContents(bytes32 r,address d) external view returns(uint[3] memory){return finishes[r][d];}
+    function assemblyOf(uint id) external view returns(uint[7] memory){return assemblies[id];}
+    function _issue(address owner,Kind kind,bytes32 raceId,address driver,uint8 color) private returns(uint id){
+        id=++count; supplies[id]=Supply(kind,color,raceId,driver,0,0,0);_mint(owner,id);
+    }
+    function _word(bytes32 raceId,address driver) private view returns(uint){
+        (,,bool ready,uint word)=archive.rewardRandomness(raceId,driver);
+        require(ready,"RandomnessPending");return word;
+    }
+    function openFinish(bytes32 raceId) external nonReentrant {
+        address driver=msg.sender;
+        bytes32 key=archive.entry(raceId,driver);
+        Archive.Race memory race=archive.race(raceId,driver);
+        require(archive.boxedFinish(key)&&race.stage==3,"FinishFirst");
+        uint[3] storage ids=finishes[raceId][driver];
+        require(!claimed[raceId][driver]&&ids[0]==0,"AlreadyOpened");
+        claimed[raceId][driver]=true;
+        uint word=_word(raceId,driver);
+        if(race.pool<10||archive.paintCasePrize(key))ids[0]=_issue(driver,Kind.PaintCase,raceId,driver,0);
+        bool wonSticker=race.pool>=13 ? archive.stickerCasePrize(key)
+            : uint(keccak256(abi.encode("RAINPORT_STICKER_CASE_V2",raceId,driver,word)))%20==0;
+        if(wonSticker)ids[1]=_issue(driver,Kind.StickerCase,raceId,driver,0);
+        if(openedFinishes[driver]++==0||uint(keccak256(abi.encode("RAINPORT_RED_CASE_V1",raceId,driver,word)))%CAR_DENOMINATOR==0)
+            ids[2]=_issue(driver,Kind.CarCase,raceId,driver,0);
+        emit FinishOpened(raceId,driver,ids[0],ids[1],ids[2]);
+    }
+    function wrapSticker(bytes32 raceId) external {
+        stickers.exportSealed(raceId,msg.sender);
+        exportedSticker[raceId][msg.sender]=_issue(msg.sender,Kind.StickerCase,raceId,msg.sender,0);
+    }
+    function openSupply(uint id) external nonReentrant {
+        require(ownerOf(id)==msg.sender,"NotOwner");
+        Supply storage item=supplies[id];
+        require(item.price==0||item.expiry<=block.timestamp,"AssetListed");
+        _burn(id);
+        if(item.kind==Kind.CarCase){
+            uint[7] memory ids=archive.issuePrototype(msg.sender,item.raceId,item.driver);
+            assemblies[id]=ids;item.result=ids[0];
+        }else if(item.kind==Kind.Paint){
+            paints.redeemColor(msg.sender,item.color);item.result=item.color;
+        }else{
+            uint word=_word(item.raceId,item.driver);
+            if(item.kind==Kind.PaintCase){
+                uint8 color=1+uint8(uint(keccak256(abi.encode("RAINPORT_PAINT_V1",item.raceId,item.driver,word)))%6);
+                item.result=_issue(msg.sender,Kind.Paint,item.raceId,item.driver,color);
+            }else{
+                uint8 design=1+uint8(uint(keccak256(abi.encode("RAINPORT_STICKER_CONTENTS_V1",item.raceId,item.driver,word)))%20);
+                stickers.grantSticker(msg.sender,design);item.result=design;
+            }
+        }
+        emit SupplyOpened(id,msg.sender,item.result);
+    }
+    function quoteSupply(uint id,uint price,uint expiry) external {
+        require(ownerOf(id)==msg.sender,"NotOwner");
+        require(price<=1e9&&(price==0||(expiry>block.timestamp&&expiry<=block.timestamp+30 days)),"InvalidQuote");
+        supplies[id].price=price;supplies[id].expiry=price==0?0:expiry;
+        emit Quoted(id,msg.sender,price,supplies[id].expiry);
+    }
+    function buySupply(uint id,address seller,uint price) external nonReentrant {
+        Supply storage item=supplies[id];
+        require(ownerOf(id)==seller&&seller!=msg.sender&&price>0&&item.price==price&&item.expiry>block.timestamp,"QuoteChanged");
+        uint fee=price*2/100;Credits credits=archive.credits();
+        require(credits.transferFrom(msg.sender,seller,price-fee));
+        if(fee!=0)require(credits.transferFrom(msg.sender,archive.treasury(),fee));
+        _transfer(seller,msg.sender,id);
+        emit Purchased(id,msg.sender,seller,price);
+    }
+    function _update(address to,uint id,address auth) internal override returns(address){
+        delete supplies[id].price;delete supplies[id].expiry;
+        return super._update(to,id,auth);
+    }
+    function tokenURI(uint id) public view override returns(string memory){
+        _requireOwned(id);
+        Supply storage v=supplies[id];
+        string[5] memory names=["",unicode"普通车漆宝箱",unicode"贴纸宝箱",unicode"红色整车宝箱 · 港风原型",unicode"普通车漆"];
+        string[7] memory colors=["",unicode"灯塔绯红",unicode"潮池翡翠",unicode"深湾钴蓝",unicode"信号明黄",unicode"暮港紫晶",unicode"海雾珍珠"];
+        string memory name=v.kind==Kind.Paint?string.concat(names[4]," / ",colors[v.color]):names[uint(v.kind)];
+        return string.concat("data:application/json;base64,",Base64.encode(abi.encodePacked('{"name":"',name,' #',Strings.toString(id),'","description":"Rainport Garage","attributes":[{"trait_type":"Race","value":"',Strings.toHexString(uint(v.raceId),32),'"}]}')));
     }
 }

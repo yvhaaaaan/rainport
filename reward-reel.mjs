@@ -1,12 +1,13 @@
-import {drop, models, rarity} from './physics.mjs';
+import {drop,models,rarity,PAINT_CASE_MODEL,STICKER_CASE_MODEL} from './physics.mjs';
 import {partThumbnail} from './reward-art.mjs';
 import {partStyles,partVariant} from './part-styles.mjs';
 import {stickerDesigns,stickerCrateArt} from './stickers.mjs';
 import {paintFinishes} from './paint-finishes.mjs';
+import {caseArt} from './reward-case-art.mjs';
 
 // The neighbouring cards illustrate the published pool. Their sequence is repeatable
 // for a given race. Only the settled asset supplied by the caller occupies the stop.
-function makeStrip(race, part, stopIndex, length) {
+function makeStrip(race, part, stopIndex, length,boxes) {
   let seed = 2166136261;
   for (const char of `${race.id}/${race.address || race.driver}/${race.odds}/${race.pool}`) {
     seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
@@ -18,21 +19,33 @@ function makeStrip(race, part, stopIndex, length) {
     return (seed >>> 0) / 4294967296;
   }
   return Array.from({length}, (_, i) => {
-    if(i===stopIndex)return {part,box:race.stickerCase>=2};
+    if(i===stopIndex)return {part,box:race.stickerCase>=2,supply:boxes.find(s=>s.kind===3)??boxes.find(s=>s.kind===2)??boxes[0]};
+    if(race.boxedFinish&&race.pool<10&&i%4===0)return {supply:{kind:next()<.05?2:1}};
     const sample=drop(race.rank,Math.floor(next()*10000),Math.floor(next()*12000),race.courseId,race.pool);
+    if(sample?.model===PAINT_CASE_MODEL)return {supply:{kind:1}};
+    if(sample?.model===STICKER_CASE_MODEL)return {supply:{kind:2}};
+    if(race.pool>=10&&race.pool<=12&&next()<.05)return {supply:{kind:2}};
     return {part:sample?{...sample,previewVariant:i%3}:null,box:!!race.stickerCase&&next()<(race.stickerCaseRate??50)/100};
   });
 }
 
-function makeCard({part,box}) {
+function makeCard({part,box,supply}) {
   const card = document.createElement('div');
   card.className = 'reward-card';
   card.dataset.model = part?.model ?? 0;
-  card.dataset.edition = part?.edition ?? -1;
+  card.dataset.edition = supply?.kind===1||supply?.kind===2?0:part?.edition??-1;
   const type = document.createElement('span');
   type.className = 'reward-rarity';
   type.textContent = part ? rarity[part.edition] : '无部件';
   const name = document.createElement('strong');
+  if(supply){
+    const icon=document.createElement('img');
+    icon.src=caseArt;icon.alt='';icon.className='supply-kind-'+supply.kind;
+    card.classList.add('reel-supply','kind-'+supply.kind);
+    type.textContent=supply.kind===3?'红色品质':'普通配置';
+    name.textContent=['','车漆宝箱','贴纸宝箱','港风原型 · 整车宝箱'][supply.kind];
+    card.append(type,icon,name);return card;
+  }
   name.textContent = part ? models[part.model] : '本场未掉落';
   let visual;
   if (part) {
@@ -57,7 +70,7 @@ function makeCard({part,box}) {
   return card;
 }
 
-export function mountRewardReel(host, {race, part, onReveal, sound}) {
+export function mountRewardReel(host, {race,part,boxes=[],onReveal,sound}) {
   const firstIndex = 5, stopIndex = 27, durationMs = 4050;
   const panel = document.createElement('section');
   panel.className = 'reward-reel';
@@ -70,7 +83,7 @@ export function mountRewardReel(host, {race, part, onReveal, sound}) {
   const viewport = panel.querySelector('.reward-window');
   const strip = panel.querySelector('.reward-strip');
   const skip = panel.querySelector('.reward-skip');
-  const cards = makeStrip(race, part, stopIndex, stopIndex + 9).map(makeCard);
+  const cards = makeStrip(race,part,stopIndex,stopIndex+9,boxes).map(makeCard);
   strip.append(...cards);
   host.replaceChildren(panel);
 
@@ -129,12 +142,13 @@ export function mountRewardReel(host, {race, part, onReveal, sound}) {
     panel.dataset.phase = 'landed';
     const winner = cards[stopIndex];
     winner.classList.add('is-winner');
-    if (part) winner.querySelector('strong').append(' #' + String(part.id).padStart(3, '0'));
+    if (part&&!boxes.length) winner.querySelector('strong').append(' #' + String(part.id).padStart(3, '0'));
     const awardedFinish=race.paintReward&&paintFinishes[race.paintReward];
     panel.querySelector('.reward-caption').textContent = (part ? (part.model?'获得部件':'获得车架') : '本场未掉落部件')+
       (awardedFinish?' · 完赛车漆「'+awardedFinish.name+'」':'')+
       (race.stickerCase>=2?' · 获得贴纸宝箱 × 1':race.stickerReward?' · 贴纸「'+stickerDesigns[race.stickerReward].name+'」':'');
-    sound?.(part||race.stickerCase>=2?'win':'empty');
+    if(boxes.length)panel.querySelector('.reward-caption').textContent=boxes.map(s=>['','普通车漆宝箱','贴纸宝箱','红色整车宝箱'][s.kind]).join(' · ');
+    sound?.(part||boxes.length||race.stickerCase>=2?'win':'empty');
     hold = window.setTimeout(reveal, 620);
   }
   skip.addEventListener('click', reveal);

@@ -6,20 +6,23 @@ export const courseIds=Object.keys(COURSES);
 export const STEP_MS = 10;
 export const MAX_STEPS = 24000;
 export const MAX_INPUTS = 8192;
-const AI_NAMES = ['云岬', '沙鸥', '余烬', '许澜', '浅滩', '冬青'];
+const AI_NAMES = ['云岬', '沙鸥', '余烬', '许澜', '浅滩', '冬青', '汐音'];
 const GRID_LANES = [
+  [0],
   [-0.35, 0.35],
   [-0.55, 0, 0.55],
   [-0.6, -0.2, 0.2, 0.6]
 ];
 
-export function validCapacity(n) {
-  return Number.isInteger(n) && n >= 2 && n <= 4;
+export function validCapacity(n, version=CURRENT_PHYSICS_VERSION) {
+  return Number.isInteger(n) && (version>=8 ? n>=1 && n<=8 : n>=2 && n<=4);
 }
 
 export function startingLanes(n) {
-  if (!validCapacity(n)) throw Error('房间需要 2 至 4 名真人车手');
-  return [...GRID_LANES[n-2]];
+  if (!validCapacity(n)) throw Error('发车人数应为 1 至 8 人');
+  const preset=GRID_LANES[n-1];
+  if (preset) return [...preset];
+  return Array.from({length:n}, (_,i)=>-0.78+1.56*i/(n-1));
 }
 
 export function validControls(keys, version = 4) {
@@ -30,19 +33,20 @@ export function validControls(keys, version = 4) {
 
 function validateManifest(m) {
   if (!m || !/^0x[0-9a-f]{64}$/.test(m.id) || !/^[0-9a-f]{64}$/.test(m.verifierHash) ||
-      ![4,5,6,7,CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
+      ![4,5,6,7,8,9,CURRENT_PHYSICS_VERSION].includes(m.physicsVersion) || m.stepMs !== STEP_MS || !Number.isInteger(m.seed) ||
       (m.physicsVersion >= 7 ? !validCourseId(m.courseId) : m.courseId !== undefined) ||
       m.seed < 0 || m.seed > 0xffffffff || m.initial?.step !== 0 ||
-      !Array.isArray(m.players) || !validCapacity(m.players.length) ||
+      !Array.isArray(m.players) || !validCapacity(m.players.length,m.physicsVersion) ||
       (m.finishPolicy !== 'individual-v1' && (m.physicsVersion >= 5 || m.finishPolicy !== undefined)) ||
       !Array.isArray(m.initial.lanes) || m.initial.lanes.length !== m.players.length ||
       startingLanes(m.players.length).some((x, i) => x !== m.initial.lanes[i])) throw Error('无法识别本场发车规则');
+  const slots=m.physicsVersion>=10?6:3;
   for (const player of m.players) {
     if (!player || typeof player.id !== 'string' || !player.id ||
         (m.physicsVersion === 4 ? player.carType !== undefined : !validCarType(player.carType,m.physicsVersion)) || !Array.isArray(player.config) ||
-        (m.physicsVersion>=8&&(!Array.isArray(player.grades)||player.grades.length!==4||player.grades.some(g=>!Number.isInteger(g)||g<0||g>3))) ||
-        player.config.length !== 4 || !player.config.every(n => Number.isSafeInteger(n) && n >= 0) ||
-        !Array.isArray(player.spec) || player.spec.length !== 3 ||
+        (m.physicsVersion>=8&&(!Array.isArray(player.grades)||player.grades.length!==slots+1||player.grades.some(g=>!Number.isInteger(g)||g<0||g>3))) ||
+        player.config.length !== slots+1 || !player.config.every(n => Number.isSafeInteger(n) && n >= 0) ||
+        !Array.isArray(player.spec) || player.spec.length !== slots ||
         player.spec.some((model, i) => ![i*2+1, i*2+2].includes(model))) throw Error('发车配置无效');
   }
   if (new Set(m.players.map(p => p.id)).size !== m.players.length) throw Error('参赛车手重复');

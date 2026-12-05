@@ -39,7 +39,7 @@ const browser=spawn(chrome,['--headless=new','--enable-webgl','--enable-unsafe-s
  '--disable-background-timer-throttling','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
 const report={clientSHA256:createHash('sha256').update(fs.readFileSync(path.join(site,'client.mjs'))).digest('hex'),
  styleSHA256:createHash('sha256').update(fs.readFileSync(path.join(site,'style.css'))).digest('hex'),
- snapshot:'demo-seed',chainId:31337,receipts:{},checks:[],screens:[]};
+ snapshot:'demo-seed',chainId:game.network.chainId,receipts:{},checks:[],screens:[]};
 report.freshDriveSHA256=reviewRoot?createHash('sha256').update(fs.readFileSync(path.join(reviewRoot,'site','client.mjs'))).digest('hex'):report.clientSHA256;
 report.mode=reviewRoot?'在同一批已完赛记录和原始节点快照的副本上复核最终画面':'实时浏览器完赛后开箱';
 const errors=[];

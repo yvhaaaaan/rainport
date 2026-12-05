@@ -12,18 +12,18 @@ delete process.env.RAINPORT_RPC_URL;
 process.env.RAINPORT_DATA=fs.mkdtempSync(path.join(os.tmpdir(),'rainport-external-receipt-'));
 process.env.RPC_PORT='0';process.env.PORT='0';
 const {launch}=await import('./server.mjs');
-const h=await launch({showcase:false});
+const h=await launch({showcase:false,seedMarket:true});
 const rpc='http://127.0.0.1:'+h.node.address().port;
 const archive=await h.arc.getAddress();
 const run=promisify(execFile);
-const report={chainId:31337,archive,checks:[]};
+const report={chainId:h.network.chainId,archive,checks:[]};
 try{
-  const directly=hash=>verifySale(rpc,31337,archive,hash);
+  const directly=hash=>verifySale(rpc,h.network.chainId,archive,hash);
   await h.op('A','list',[3,1,500,h.expiry()]);
   const carOrder=await h.arc.orderCount();
   const bought=await h.op('B','buy',[carOrder,500]);
   const cli=fileURLToPath(new URL('./verify-sale.mjs',import.meta.url));
-  const {stdout}=await run(process.execPath,[cli,rpc,'31337',archive,bought.hash]);
+  const {stdout}=await run(process.execPath,[cli,rpc,String(h.network.chainId),archive,bought.hash]);
   const bundle=JSON.parse(stdout);
   assert.deepEqual(bundle.assetIds,['1','2','7','4']);
   assert.deepEqual([bundle.price,bundle.fee,bundle.sellerNet],['500','10','490']);
@@ -50,7 +50,7 @@ try{
   // Verify the earlier sale again after the very same NFT has changed hands.
   assert.deepEqual(await directly(newBid.hash),buy);
   await assert.rejects(()=>verifySale(rpc,1,archive,bought.hash),/链 ID/);
-  await assert.rejects(()=>verifySale(rpc,31337,h.meta.Credits,bought.hash),/Filled/);
+  await assert.rejects(()=>verifySale(rpc,h.network.chainId,h.meta.Credits,bought.hash),/Filled/);
   let rejected;
   try{await h.op('C','buy',[carOrder,500],undefined,{gasLimit:500000n});}
   catch(error){rejected=error.receipt;}

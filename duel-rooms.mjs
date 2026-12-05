@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as currentRules from './fabric/chaincode/verifiers/individual-v1.mjs';
-const {classified, CURRENT_PHYSICS_VERSION, MAX_INPUTS, MAX_STEPS, STEP_MS, validCapacity, validControls, validCarType} = currentRules;
+const {classified, MAX_INPUTS, MAX_STEPS, STEP_MS, validCapacity, validControls} = currentRules;
 // Published two-player verifier from release 61e1379. Never execute arbitrary
 // programs discovered in a mutable race directory, even if referenced by a saved race.
 export const legacyDuelHash = '9d8474c1eb4dc6acd8b9b197e6fc3dc0d0f1806ffe0e2698753473d3c1134dd8';
@@ -11,16 +11,18 @@ export const previousIndividualHash = '2d8eebd33d1d2de1e861e08a3c2b247d021370833
 export const archivedIndividualHashes = Object.freeze({4:previousIndividualHash,
   5:'e346dd5281e614f7f2177d2ee92bb444b46144e0bfbb1e09224e2f05cf1c005d',
   7:'8ffc01f47691b06309d933cf6351ebcd8213f82f6b9ad63c6bc423718862751e',
-  6:'40b2adf1e517f58b8ad6878480d2a600bd8c73df818259ebc42e6444f422cd96'});
+  6:'40b2adf1e517f58b8ad6878480d2a600bd8c73df818259ebc42e6444f422cd96',
+  8:'47fb008ab5cd65d4865111c205d83280ba3ac24d4f73c303e04ba20294a16a1a',
+  9:'d4df0e1c536e01e58f754530b553aba1ef7a66f66abd17938efb7180b16912e8'});
 
 // The browser hashes and imports these exact bytes. Bundle all transitive physics
 // dependencies so updating a car model cannot silently change a locked replay.
-export async function loadDuelVerifier(directory) {
-  const official = new URL('./fabric/chaincode/verifiers/individual-v1.mjs', import.meta.url);
+const fabricVerifier=new URL('./fabric/chaincode/verifiers/individual-v1.mjs',import.meta.url);
+export async function loadDuelVerifier(directory,official=fabricVerifier) {
   const source = fs.readFileSync(fileURLToPath(official), 'utf8');
   const legacyPrograms = new Map(), archivedSources = new Map();
   for (const hash of Object.values(archivedIndividualHashes)) {
-    const file = new URL(hash + '.mjs', official), bytes = fs.readFileSync(file);
+    const file = new URL(hash + '.mjs',fabricVerifier), bytes = fs.readFileSync(file);
     if (createHash('sha256').update(bytes).digest('hex') !== hash) throw Error('历史联机验证程序校验失败');
     archivedSources.set(hash,bytes);
     legacyPrograms.set(hash, await import(file.href));
@@ -41,10 +43,12 @@ const GRACE_MS = 45000;
 const IDLE_CONTROL_MS = 6000;
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const GRID_CAPACITY = 8;
+const MATCH_MS = 10000;
 
 export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new Map(), now = Date.now,
-  physicsVersion=CURRENT_PHYSICS_VERSION, courseIds=currentRules.courseIds}) {
-  const rooms = new Map(), worlds = new Map(), starting = new Map();
+  ruleProgram=currentRules, physicsVersion=ruleProgram.CURRENT_PHYSICS_VERSION, courseIds=ruleProgram.courseIds}) {
+  const rooms = new Map(), worlds = new Map(), starting = new Map(), launchRetryAt = new Map();
   const storage = dir && path.join(dir, 'duel-rooms');
   const filename = code => path.join(storage, code + '.json');
   if (storage) {
@@ -68,7 +72,7 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     fs.renameSync(dest + '.tmp', dest);
   }
   function rulesFor(manifest) {
-    if (!verifierHash || manifest.verifierHash === verifierHash) return currentRules;
+    if (!verifierHash || manifest.verifierHash === verifierHash) return ruleProgram;
     if (manifest.finishPolicy === 'individual-v1' && manifest.verifierHash === archivedIndividualHashes[manifest.physicsVersion])
       return legacyPrograms.get(manifest.verifierHash);
     if (!manifest.finishPolicy && manifest.players.length === 2 && manifest.verifierHash === legacyDuelHash)
@@ -83,12 +87,14 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     room.reason = reason;
     room.closedAt = now();
     worlds.delete(room.code);
+    launchRetryAt.delete(room.code);
     persist(room);
   }
   function advance(room) {
     const wall = now();
     if (room.phase === 'waiting') {
-      if (wall - room.seen[0] >= GRACE_MS) close(room, '房主已离线，房间已关闭');
+      if (room.matchUntil && wall >= room.matchUntil && wall - Math.max(...room.seen) < GRACE_MS) lockGrid(room);
+      else if (wall - room.seen[0] >= GRACE_MS) close(room, '等待入场超时，房间已关闭');
       else {
         for (let i = room.seen.length-1; i > 0; i--) {
           if (wall - room.seen[i] >= GRACE_MS) removeWaitingGuest(room, i);
@@ -175,6 +181,7 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
       if (wall - (room.checkpoint || 0) >= 2000) { room.checkpoint = wall; persist(room); }
     }
     const snapshot = {code: room.code, capacity: room.capacity, phase: room.phase, id: room.id, serverMs: wall,
+      ...(room.openGrid?{quick:room.quick,matchUntil:room.matchUntil,host:room.players[0].id}:{}),
       physicsVersion:room.manifest?.physicsVersion ?? room.physicsVersion,
       courseId:room.manifest?.courseId ?? room.courseId,
       members: room.players.map(p => p.id), carTypes:room.players.map(p => p.carType ?? 'gt'), connected: room.seen.map((t,seat) =>
@@ -190,23 +197,33 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
   function newSeat(id, carId, carType = 'gt') {
     if (typeof id !== 'string' || !id || !Number.isSafeInteger(carId) || carId < 0)
       throw Error('车手或底盘编号无效');
-    if (!validCarType(carType)) throw Error('请选择有效的参赛车型');
+    if (!ruleProgram.validCarType(carType)) throw Error('请选择有效的参赛车型');
     return {id, carId, carType};
   }
   function checkCourse(courseId,current){
     if(!courseIds.includes(courseId))throw Error('此节点尚未部署所选赛道的奖池');
     if(current && current.courseId!==courseId)throw Error('请先退出当前房间，再选择其他赛道');
   }
-  function makeRoom(player, quick, capacity, courseId) {
+  function makeRoom(player, quick, capacity, courseId, openGrid=false) {
     let code;
     do { code = Array.from({length: 6}, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); } while (rooms.has(code));
     const room = {code, quick, capacity, physicsVersion, courseId, phase: 'waiting', id: '0x' + randomBytes(32).toString('hex'),
       seed: randomBytes(4).readUInt32BE(), players: [player], seen: [now()],
       logs: Array.from({length:capacity}, () => []), automatic: Array.from({length:capacity}, () => []),
       withdrawals: Array(capacity).fill(null), left: []};
+    if (openGrid) {
+      room.openGrid=true;
+      if (quick) room.matchUntil=room.seen[0]+MATCH_MS;
+    }
     rooms.set(code, room);
     persist(room);
     return frame(room, player.id);
+  }
+  function lockGrid(room) {
+    room.capacity=room.players.length;
+    room.logs.length=room.automatic.length=room.withdrawals.length=room.capacity;
+    room.phase='starting';
+    persist(room);
   }
   async function launch(room) {
     if (room.phase !== 'starting') return;
@@ -238,7 +255,7 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     return room?.phase !== 'closed' ? room : null;
   }
   function checkCapacity(capacity, current) {
-    if (!validCapacity(capacity)) throw Error('房间需要 2 至 4 名真人车手');
+    if (!validCapacity(capacity, Math.min(physicsVersion,7))) throw Error('房间需要 2 至 4 名真人车手');
     if (current && current.capacity !== capacity) throw Error('请先退出当前房间，再选择其他人数');
   }
   async function join(id, code, carId, carType) {
@@ -247,11 +264,12 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     if (member(room, id) === -1) {
       if (room.phase !== 'waiting') throw Error('房间已满或已关闭');
       if (room.physicsVersion === 4 && player.carType !== 'gt') throw Error('这是升级前的房间，仅支持 GT 车型。');
-      if (!validCarType(player.carType,room.physicsVersion)) throw Error('这是升级前的房间，仅支持 GT 和拉力车型。');
+      if (!ruleProgram.validCarType(player.carType,room.physicsVersion))
+        throw Error(room.physicsVersion===5?'这是升级前的房间，仅支持 GT 和拉力车型。':'当前房间不支持该车型。');
       room.players.push(player);
       room.seen.push(now());
-      if (room.players.length === room.capacity) room.phase = 'starting';
-      persist(room);
+      if (room.players.length === room.capacity) lockGrid(room);
+      else persist(room);
     } else if (room.left.includes(id)) throw Error('已退出这个房间');
     await launch(room);
     return frame(room, id);
@@ -262,12 +280,26 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     checkCourse(courseId,current);
     if (current) { await launch(current); return frame(current, id); }
     for (const room of rooms.values()) {
-      if (!room.quick || room.capacity !== capacity || room.phase !== 'waiting' || room.courseId!==courseId ||
-          (room.physicsVersion === 4 && carType !== undefined) || !validCarType(player.carType,room.physicsVersion)) continue;
+      if (!room.quick || room.openGrid || room.capacity !== capacity || room.phase !== 'waiting' || room.courseId!==courseId ||
+          (room.physicsVersion === 4 && carType !== undefined) || !ruleProgram.validCarType(player.carType,room.physicsVersion)) continue;
       advance(room);
       if (room.phase === 'waiting') return join(id, room.code, carId, carType);
     }
     return makeRoom(player, true, capacity, courseId);
+  }
+  async function enterOpenGrid(id,carId,carType,courseId,quick) {
+    const current=existing(id);
+    if (current) {await launch(current);return frame(current,id);}
+    checkCourse(courseId);
+    const player=newSeat(id,carId,carType);
+    if (quick) {
+      for (const room of rooms.values()) {
+        if (!room.openGrid || !room.quick || room.courseId!==courseId || room.phase!=='waiting') continue;
+        advance(room);
+        if (room.phase==='waiting') return join(id,room.code,carId,carType);
+      }
+    }
+    return makeRoom(player,quick,GRID_CAPACITY,courseId,true);
   }
   function drive(id, code, changes) {
     const room = requireSeat(id, code), i = member(room, id);
@@ -309,6 +341,26 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     return frame(room, id);
   }
   return {
+    raceInProgress:()=>[...rooms.values()].some(room=>['starting','racing'].includes(room.phase)),
+    sweepWaiting() {
+      for (const room of rooms.values()) if (room.matchUntil && room.phase==='waiting') advance(room);
+    },
+    queue:(id,car,carType,courseId)=>enterOpenGrid(id,car,carType,courseId,true),
+    host:(id,car,carType,courseId)=>enterOpenGrid(id,car,carType,courseId,false),
+    async ready(id,code) {
+      const room=requireSeat(id,code);
+      if (!room.openGrid || room.quick || room.players[0].id!==id) throw Error('只有好友房房主可以发车');
+      if (room.phase==='waiting') lockGrid(room);
+      await launch(room);
+      return frame(room,id);
+    },
+    launchQueued() {
+      return Promise.allSettled([...rooms.values()].filter(room=>room.openGrid && room.phase==='starting' &&
+        !starting.has(room.code) && now()>=(launchRetryAt.get(room.code)??0)).map(async room=>{
+        try {await launch(room);launchRetryAt.delete(room.code);}
+        catch(error){launchRetryAt.set(room.code,now()+3000);throw error;}
+      }));
+    },
     create(id, carId, capacity = 2, carType, courseId='rainport') {
       const player = newSeat(id, carId, carType), current = existing(id);
       checkCapacity(capacity, current);
@@ -317,7 +369,7 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     }, join, match, drive, sweep,
     async poll(id, code) {
       const room = requireSeat(id, code);
-      await launch(room);
+      if (!room.openGrid) await launch(room);
       return frame(room, id);
     },
     current(id) { const room = latest(id); return room ? frame(room, id) : null; },
@@ -356,7 +408,11 @@ export function createDuelRooms({start, dir, verifierHash, legacyPrograms = new 
     },
     leave(id, code) {
       const room = requireSeat(id, code);
-      if (starting.has(room.code)) throw Error('链上发车正在确认，请稍后重试');
+      if (starting.has(room.code) || (room.openGrid&&room.phase==='starting')) throw Error('链上发车正在确认，请稍后重试');
+      if (room.phase==='waiting' && room.openGrid && room.quick && room.players.length>1) {
+        removeWaitingGuest(room,member(room,id));
+        return {code:room.code,phase:'closed'};
+      }
       if (room.phase === 'waiting' && member(room, id) > 0) {
         removeWaitingGuest(room, member(room, id));
         return {code: room.code, phase: 'closed'};

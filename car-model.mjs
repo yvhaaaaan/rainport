@@ -5,10 +5,10 @@ import {classicChassis} from './classic-bodywork.mjs';
 import {prototypeChassis} from './prototype-bodywork.mjs';
 import {normalizeCarType} from './car-types.mjs';
 import {createCarStickers} from './car-stickers.mjs';
-import {carFixtures} from './car-appearance.mjs';
+import {assemblyOffsets,carFixtures} from './car-appearance.mjs';
 import {raceCabin} from './car-cabin.mjs';
 import {sculptGtBody,gtRearBodywork} from './gt-bodywork.mjs';
-import {partGeometry} from './part-model.mjs';
+import {hardwareGeometry,partGeometry} from './part-model.mjs';
 
 // Each surface keeps its original metal, lacquer, glass or rubber response. A single
 // indexed mesh per part lets a full field share geometry without changing materials
@@ -87,7 +87,24 @@ function gt27Geometry(T,name){
   return mesh;
 }
 
-export function gt27Material(T,paint,braking,ghost){
+export function bodySkinGeometry(T,type){
+  const library=gt27Library(T).meshes,key=type+':bare-skin';
+  if(library.has(key))return library.get(key);
+  const body=gt27Geometry(T,bodies[type]),indices=body.index;
+  const surface=body.attributes.gtSurface;
+  const skin=new T.BufferGeometry(),panels=[];
+  for(const [name,attribute] of Object.entries(body.attributes))skin.setAttribute(name,attribute);
+  for(let at=0;at<indices.count;at+=3){
+    const a=indices.getX(at),b=indices.getX(at+1),c=indices.getX(at+2);
+    if(surface.getZ(a)<.16&&surface.getZ(b)<.16&&surface.getZ(c)<.16)panels.push(a,b,c);
+  }
+  skin.setIndex(panels);
+  skin.computeBoundingSphere();
+  library.set(key,skin);
+  return skin;
+}
+
+export function gt27Material(T,paint,braking,ghost,raw={value:0}){
   if(ghost)return new T.MeshBasicMaterial({color:0x79eddf,transparent:true,opacity:.31,depthWrite:false});
   const material=new T.MeshPhysicalMaterial({
     color:0xffffff,vertexColors:true,roughness:1,metalness:1,side:T.DoubleSide,envMapIntensity:1.15,
@@ -96,20 +113,21 @@ export function gt27Material(T,paint,braking,ghost){
   material.onBeforeCompile=shader=>{
     shader.uniforms.gtFinish=paint;
     shader.uniforms.gtBrake=braking;
+    shader.uniforms.rawShell=raw;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',
       '#include <common>\nattribute vec3 gtSurface; varying vec3 gtCoefficients; uniform vec3 gtFinish;')
       .replace('#include <color_vertex>',
         '#include <color_vertex>\n gtCoefficients=gtSurface; if(gtSurface.b<0.16) vColor.rgb=gtFinish;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',
-      '#include <common>\nvarying vec3 gtCoefficients; uniform float gtBrake;')
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=gtCoefficients.r;')
-      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=gtCoefficients.g;')
+      '#include <common>\nvarying vec3 gtCoefficients; uniform float gtBrake; uniform float rawShell;')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=gtCoefficients.b < .16 && rawShell > 0. ? .58 : gtCoefficients.r;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=gtCoefficients.b < .16 && rawShell > 0. ? rawShell : gtCoefficients.g;')
       .replace('#include <lights_physical_fragment>',
-        '#include <lights_physical_fragment>\n material.clearcoat *= 1.0-smoothstep(0.12,0.18,gtCoefficients.b);')
+        '#include <lights_physical_fragment>\n material.clearcoat *= rawShell > 0. ? 0. : 1.0-smoothstep(0.12,0.18,gtCoefficients.b);')
       .replace('#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\n if(gtCoefficients.b>.84){totalEmissiveRadiance+=vec3(.70+2.8*gtBrake,.006,.014);}else if(gtCoefficients.b>.50){totalEmissiveRadiance+=vec3(.98,1.30,1.55);}');
   };
-  material.customProgramCacheKey=()=>'gt27-lacquer-v2';
+  material.customProgramCacheKey=()=>'gt27-shell-v3';
   return material;
 }
 
@@ -248,7 +266,8 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
   object.add(body);
   const pivot=new T.Group();pivot.rotation.y=Math.PI;body.add(pivot);
   const brakeLevel={value:0}, paint={value:new T.Color(appearance?.color??color)};
-  const finish=gt27Material(T,paint,brakeLevel,ghost);
+  const bareMaterial={value:0};
+  const finish=gt27Material(T,paint,brakeLevel,ghost,bareMaterial);
   const ghostTint=ghost?new T.Color(0x79eddf):null;
   const ownedMaterials=[finish], ownedGeometry=[];
   const mesh=(name,parent)=>{const m=new T.Mesh(gt27Geometry(T,name),finish);parent.add(m);return m;};
@@ -256,6 +275,9 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
   const detailed=player||studio||ghost;
   const chassis=mesh(detailed?'Chassis':'rival',pivot);
   const components=new T.Group();pivot.add(components);
+  const trim=new T.Group();components.add(trim);
+  let bareFrame;
+  const installation=new Map();
   let wingMesh,engineMesh,plate,windows,interior,doorNumbers,stickers;
   function prepareComponents(){
     if(wingMesh)return;
@@ -269,7 +291,7 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     wingMesh=new T.Mesh(partGeometry(T,5),finish);
     engineMesh=new T.Mesh(partGeometry(T,1),finish);
     components.add(wingMesh,engineMesh);
-    plate=createPlate(T,ghost);components.add(plate.mesh);
+    plate=createPlate(T,ghost);trim.add(plate.mesh);
     const glass=ghost?finish:new T.MeshPhysicalMaterial({color:0x293c45,roughness:.115,metalness:.08,
       ior:1.52,clearcoat:.9,clearcoatRoughness:.085,transparent:true,opacity:.67,depthWrite:false,side:T.DoubleSide});
     if(!ghost){
@@ -280,9 +302,9 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
       };
       if(!studio)glass.envMap=gt27Reflections(T);
       ownedMaterials.push(glass);
-      interior=new T.Mesh(chassis.geometry,finish);components.add(interior);
+      interior=new T.Mesh(chassis.geometry,finish);trim.add(interior);
     }
-    windows=new T.Mesh(chassis.geometry,glass);components.add(windows);
+    windows=new T.Mesh(chassis.geometry,glass);trim.add(windows);
   }
   const gtTrim=new T.Mesh(gt27RearFascia(T),finish);
   pivot.add(gtTrim);
@@ -324,6 +346,21 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
   }
   let steering=0, pitch=0, wheelAngle=0, oldTire=-1,oldWing=-1,oldEngine=-1,fixedSpec,fixture,appearanceKey;
   let variants=[0,0,0];
+  function updateHardware(spec,type){
+    for(const i of [1,2,3,4,5]){
+      const model=spec?.length>3?spec[i]:0;
+      let mesh=installation.get(i);
+      if(model&&!mesh){mesh=new T.Mesh(undefined,finish);components.add(mesh);installation.set(i,mesh)}
+      if(mesh){
+        mesh.visible=Boolean(model);
+        if(model)mesh.geometry=hardwareGeometry(T,model,variants[i]??0,type,true);
+      }
+    }
+    const shellPresent=spec?.length>3?Boolean(spec[3]):true;
+    chassis.visible=trim.visible=shellPresent;
+    gtTrim.visible=type==='gt'&&shellPresent;
+    if(interior&&spec?.length>3)interior.visible=false;
+  }
   function updateParts(engineId,tire,wingId){
     if(!wheels.length)return;
     if(oldEngine!==engineId||oldTire!==tire||oldWing!==wingId)object.userData.visualSpec=[engineId,tire,wingId];
@@ -350,10 +387,11 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     }
   }
   function setAppearance(next){
-    const key=next?[next.carType??'gt',next.chassisId,next.plate,next.color,next.sticker??0,...(next.spec??[]),...(next.partVariants??[])].join('/'):'fleet';
+    const key=next?[next.carType??'gt',next.chassisId,next.plate,next.color,next.rawShell,next.sticker??0,...(next.spec??[]),...(next.partVariants??[])].join('/'):'fleet';
     if(key===appearanceKey)return;
     appearanceKey=key;
     paint.value.set(next?.color??color);
+    bareMaterial.value=next?.rawShell?(next.spec[3]===8?.22:.66):0;
     if(ghostTint)finish.color.copy(paint.value).lerp(ghostTint,.58);
     fixedSpec=next?.spec;
     object.userData.chassisId=next?.chassisId??0;
@@ -371,9 +409,9 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     if(!chassis.geometry.boundingBox)chassis.geometry.computeBoundingBox();
     object.userData.roofHeight=chassis.geometry.boundingBox.max.y;
     gtTrim.visible=type==='gt';
-    if(next?.sticker&&!stickers){stickers=createCarStickers(T,ghost);components.add(stickers.group);}
+    if(next?.sticker&&!stickers){stickers=createCarStickers(T,ghost);trim.add(stickers.group);}
     stickers?.set(type,next?.sticker??0);
-    if(type==='rally'&&!doorNumbers){doorNumbers=rallyDoorNumbers(T,ghost);components.add(doorNumbers.group);}
+    if(type==='rally'&&!doorNumbers){doorNumbers=rallyDoorNumbers(T,ghost);trim.add(doorNumbers.group);}
     if(doorNumbers){
       doorNumbers.group.visible=type==='rally';
       if(type==='rally')doorNumbers.setNumber(next?.chassisId??0);
@@ -409,8 +447,30 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
     jets.forEach((jet,i)=>jet.position.set((i?1:-1)*ex,ey,-ez+.008));
     plate?.setNumber(next?.plate??'GT 27');
     updateParts(fixedSpec?.[0]??1,fixedSpec?.[1]??3,fixedSpec?.[2]??5);
+    updateHardware(fixedSpec,type);
   }
   setAppearance(appearance);
+  function setAssemblyView(open){
+    if(!studio)return;
+    const type=object.userData.carType;
+    const shellPresent=fixedSpec?.length>3?Boolean(fixedSpec[3]):true;
+    if(open||!shellPresent){
+      const geometry=partGeometry(T,0,0,type);
+      if(!bareFrame){bareFrame=new T.Mesh(geometry,finish);pivot.add(bareFrame)}
+      bareFrame.geometry=geometry;
+    }
+    if(bareFrame)bareFrame.visible=open||!shellPresent;
+    chassis.visible=trim.visible=!open&&shellPresent;
+    gtTrim.visible=!open&&shellPresent&&type==='gt';
+    for(const [index,mesh] of installation)if(fixedSpec?.length>3){
+      mesh.visible=Boolean(fixedSpec[index])&&(index!==3||!open);
+      mesh.position.y=open?(index===4?.24:index===5?.36:0):0;
+    }
+    const spread=Number(open);
+    for(const {mount,side} of wheels)mount.position.x=side*(fixture.track+spread*assemblyOffsets.wheel);
+    engineMesh.position.y=fixture.engine[1]+spread*assemblyOffsets.engine;
+    wingMesh.position.y=fixture.wing[1]+spread*assemblyOffsets.wing;
+  }
   function update({speed=0,steer=0,brake=0,throttle=0,slip=0,wing=5,spec,dt=.016,time=0,nitroActive=false}={}){
     const v=Math.max(0,speed), s=Math.min(1,v/40), span=Math.max(0,Math.min(.1,dt));
     const damp=1-Math.exp(-span*11);
@@ -439,7 +499,34 @@ function createRaceCar(T,{color=0xe8763e,ghost=false,player=false,studio=false,a
       fan.material.opacity=spray*(.115+Math.min(1,Math.abs(slip))*.085+ripple*.016);
     }
   }
-  return {object,update,setAppearance,dispose(){
+  function installationPose(slot,distance){
+    const moved=[];
+    function move(mesh,x,y,z){
+      if(!mesh)return;
+      moved.push([mesh,mesh.position.clone()]);
+      mesh.position.x+=x*distance;mesh.position.y+=y*distance;mesh.position.z+=z*distance;
+    }
+    const frameVisible=bareFrame?.visible;
+    switch(slot){
+      case 0:move(bareFrame,0,.65,0);break;
+      case 1:move(engineMesh,0,1.15,-.25);break;
+      case 2:
+        for(const {mount,side} of wheels)move(mount,side*.8,.12,0);
+        move(installation.get(1),0,.55,0);break;
+      case 3:move(wingMesh,0,.75,-.35);move(installation.get(2),0,.55,.3);break;
+      case 4:
+        if(bareFrame)bareFrame.visible=true;
+        for(const mesh of [chassis,trim,gtTrim,installation.get(3)])move(mesh,0,1,0);
+        break;
+      case 5:move(installation.get(4),0,1.1,0);break;
+      case 6:move(installation.get(5),-.8,.45,-.3);break;
+    }
+    return ()=>{
+      for(const [mesh,position] of moved)mesh.position.copy(position);
+      if(bareFrame)bareFrame.visible=frameVisible;
+    };
+  }
+  return {object,update,setAppearance,setAssemblyView,installationPose,dispose(){
     plate?.dispose();doorNumbers?.dispose();stickers?.dispose();
     for(const m of ownedMaterials)m.dispose();
     for(const g of ownedGeometry)g.dispose();

@@ -2,10 +2,10 @@
 
 ## 在同学各自的钱包之间成交
 
-1. 安装 Node.js 后运行 `start.cmd`。网页端口为 8790，RPC 端口为 8547。多人版合约、房间与回放存放在 `.evm-garage-v8/`。
-2. 用装有 MetaMask 扩展的桌面浏览器打开 8790，在发车区或「钱包」点「连接 MetaMask」。首次使用时，在 MetaMask 手动添加网络「弯道档案本地链」，RPC 地址为 `http://127.0.0.1:8547`，链 ID 为 `31337`，代币符号为 `ETH`。连接后，游戏会核对账本并按当前地址读取库存。两位学生可以使用不同浏览器配置和各自生成的测试钱包。[MetaMask 自定义网络说明](https://support.metamask.io/networks-and-sidechains/managing-networks/verifying-custom-network-information/)
+1. 安装 Node.js 后运行 `start.cmd`。网页端口为 8790，RPC 端口为 8558。Windows 的默认账本位于 `%LOCALAPPDATA%\Rainport\evm-assembly`，换安装目录后沿用。已有装配版存档的电脑会继续使用原账本。
+2. 用装有 MetaMask 扩展的桌面浏览器打开 `http://127.0.0.1:8790/`，点「连接 MetaMask」。首次配置时，在 MetaMask 核对「弯道档案装配链」后确认。连接页面显示游戏链 ID 和 RPC；手动配置默认使用 `http://127.0.0.1:8558`、链 ID `5394503`、代币符号 `ETH`。两位学生可以使用不同浏览器配置和各自生成的测试钱包。[MetaMask 自定义网络说明](https://support.metamask.io/networks-and-sidechains/managing-networks/verifying-custom-network-information/)
 3. 从课堂节点所在电脑运行 `node fund-local.mjs 学生公开钱包地址`。这会从本地的港务车队把该地址的测试 ETH 补至 0.05、CR 补至 500，并输出回执。也可以直接用借用车比赛，裁判支付领奖交易的 Gas。驾驶登录签名会绑定地址、游戏来源、链和合约。
-4. 卖方可以在市场按编号挂牌获得的部件。买方签名之前能核对编号和金额。首次支付需要在钱包里授权本次 CR 金额，授权充足时购买整车只需签一笔成交交易。钱包页面可撤销剩余额度。拒绝钱包弹窗后可重新核对订单。
+4. 卖方可以按编号或按同款自主报价，买方可以提交最高愿付价挂求购。卖价与买价相交时，市场合约按价格、订单先后撮合。首次支付需要在钱包里授权本次 CR 金额，授权充足时购买整车只需签一笔成交交易。订单到期后，任意钱包均可调用市场合约释放锁定资产或返还托管款。
 5. 玩家在 MetaMask 中直接签署装配、挂牌与付款交易。房间裁判负责签署发车和结算。借用车的奖励同样发行给签名登录的地址。
 
 可跨电脑访问的公开演示应使用 HTTPS 反向代理，网页服务监听本机回环地址，设置 `RAINPORT_PUBLIC_ORIGIN` 为代理的公开 HTTPS 来源。学生的以太坊钱包自行连接 Sepolia。节点 URL 中的服务商密钥留在服务器环境中。
@@ -15,7 +15,7 @@
 本地课堂版用以下命令检查已成交订单，把参数换为钱包页面展示的合约地址和成交回执里的交易哈希。Sepolia 改用独立的 Sepolia RPC 和链 ID 11155111。
 
 ```powershell
-node verify-sale.mjs http://127.0.0.1:8547 31337 $archive $transactionHash
+node verify-sale.mjs http://127.0.0.1:8558 5394503 $archive $transactionHash
 ```
 
 工具从节点检查区块、合约地址和成交事件，再核对同一笔交易内的 ERC-721 转移与 CR 付款。即使买家后来将某件部件卖出，仍可查证当时交付的编号。每个新发行编号的 `tokenURI` 直接返回包含原创 SVG 图像、发行版、来源赛事、原获得者和名次的 JSON。元数据随合约保存在链上。
@@ -25,7 +25,7 @@ node verify-sale.mjs http://127.0.0.1:8547 31337 $archive $transactionHash
 结算页点「核验赛果与回放」，下载核验包。复制可信来源的合约地址，使用自己的节点运行：
 
 ```powershell
-node verify-evm.mjs race.json http://127.0.0.1:8547 31337 $archive
+node verify-evm.mjs race.json http://127.0.0.1:8558 5394503 $archive
 ```
 
 新合约开赛时写入配置、奖池和规则清单的摘要。清单包括物理版本、车型、赛道及验证程序摘要。工具校验部件型号，按整组真人输入、退赛步数与 AI 规则重演八车比赛，逐项对照轨迹、分段、名次和毫秒用时。完成开奖后，还会核对请求编号、链上的随机数与实际发行的部件。历史合约的回放会显示发车时是否锁定了验证程序。核验能验证提交的输入怎样产生赛果，采集按键和接收时间仍由游戏服务负责。
@@ -44,7 +44,7 @@ node verify-evm.mjs race.json http://127.0.0.1:8547 31337 $archive
 | `RAINPORT_REFEREE_KEY` | 专用测试裁判账户的私钥 |
 | `RAINPORT_VRF_SUB_ID` | 同一账户拥有的已充值订阅编号 |
 | `RAINPORT_TREASURY` | 接收市场手续费的地址 |
-| `RAINPORT_RECIPIENTS` | 逗号分隔的学生公开地址，每人 10,000 CR 和四件初始资产 |
+| `RAINPORT_RECIPIENTS` | 逗号分隔的学生公开地址，每人 10,000 CR 和七件初始资产 |
 
 ```powershell
 npm run deploy:sepolia -- --broadcast

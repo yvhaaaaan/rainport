@@ -24,7 +24,7 @@ const testPhrase='test test test test test test test test test test test junk';
 const signers=[1,2].map(i=>HDNodeWallet.fromPhrase(testPhrase,undefined,"m/44'/60'/0'/0/"+i).connect(game.provider));
 const [seller,buyer]=signers;
 const holders=signers.map(w=>w.address);
-const evidence={network:'独立 Ganache 31337，四个本地测试钱包独立签名，双人完赛流程使用加速时钟',checks:[]};
+const evidence={network:'独立 Ganache '+game.network.chainId+'，四个本地测试钱包独立签名，双人完赛流程使用加速时钟',checks:[]};
 
 async function request(route,wallet,token,body,expected=200) {
   const response=await fetch(base+'/api/'+route,{method:'POST',
@@ -47,6 +47,15 @@ async function receipt(hash) {
   assert.equal(value.status,1);
   return {hash,block:value.blockNumber,from:value.from};
 }
+async function awaitGrid(enter,code) {
+  for(let i=0;i<80;i++){
+    const room=await enter('multi/poll',{code});
+    if(room.phase==='racing')return room;
+    assert.equal(room.phase,'starting');
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.fail('发车登记未确认');
+}
 
 try {
   evidence.fixture=await useRewardFixture(game);
@@ -58,7 +67,10 @@ try {
 
   const waiting=await first('multi/create',{car:1,capacity:2,carType:'gt',courseId:'rainport'});
   const code=waiting.code;
-  const grid=await second('multi/join',{code,car:5,carType:'rally'});
+  const guest=await second('multi/join',{code,car:5,carType:'rally'});
+  assert.equal(guest.phase,'waiting');
+  await second('multi/ready',{code},400);
+  const grid=await first('multi/ready',{code});
   assert.equal(waiting.id,grid.id);
   assert.deepEqual(grid.members,holders);
   assert.equal(grid.bots.length,6);
@@ -200,10 +212,17 @@ try {
   await Promise.all([first('multi/leave',{code}),second('multi/leave',{code})]);
   const extra=[3,4].map(i=>HDNodeWallet.fromPhrase(testPhrase,undefined,"m/44'/60'/0'/0/"+i).connect(game.provider));
   const four=[first,second,...await Promise.all(extra.map(login))];
+  wall=realClock();
   const rooms=[];
-  for(const enter of four)rooms.push(await enter('multi/match',{capacity:4,car:0,courseId:'quarry'}));
-  const shared=rooms.at(-1);
+  for(const enter of four)rooms.push(await enter('multi/match',{car:0,courseId:'quarry'}));
+  wall=rooms[0].matchUntil-1;
+  assert.equal((await first('multi/poll',{code:rooms[0].code})).phase,'waiting');
+  wall++;
+  const shared=await awaitGrid(first,rooms[0].code);
+  wall=undefined;
   assert.ok(rooms.every(r=>r.id===shared.id));
+  assert.ok(rooms.every(r=>r.matchUntil===rooms[0].matchUntil));
+  assert.equal(rooms[0].matchUntil-rooms[0].serverMs,10000);
   assert.equal(shared.capacity,4);assert.equal(shared.drivers.length,4);assert.equal(shared.bots.length,4);
   assert.equal(shared.phase,'racing');
   assert.equal(shared.manifest.players[0].paint,finish);
@@ -285,12 +304,82 @@ try {
   }
   await Promise.all(four.map(enter=>enter('multi/leave',{code:nextCode})));
   const buildRoom=await second('multi/create',{car:frameId,capacity:2,carType:'classic',courseId:'rainport'});
-  const buildGrid=await first('multi/join',{code:buildRoom.code,car:0,carType:'gt'});
+  await first('multi/join',{code:buildRoom.code,car:0,carType:'gt'});
+  const buildGrid=await second('multi/ready',{code:buildRoom.code});
   const built=buildGrid.manifest.players.find(p=>p.id===buyer.address);
   assert.deepEqual(built.config,[frameId,...assets.slice(1)]);
   assert.deepEqual(built.grades,(await Promise.all(built.config.map(game.asset))).map(a=>a.edition));
-  assert.equal(buildGrid.physicsVersion,8);
+  assert.equal(buildGrid.physicsVersion,grid.physicsVersion);
   evidence.frameAssembly={race:buildGrid.id,config:built.config,grades:built.grades,fitReceipts};
+  for(const enter of [first,second])await enter('multi/withdraw',{code:buildGrid.code});
+  for(const enter of [first,second])await enter('multi/leave',{code:buildGrid.code});
+
+  wall=realClock();
+  const solo=await first('multi/match',{courseId:'rainport'});
+  const otherCourse=await second('multi/match',{courseId:'alpine'});
+  assert.notEqual(solo.id,otherCourse.id);
+  await second('multi/leave',{code:otherCourse.code});
+  wall=solo.matchUntil;
+  // Once the deadline passes, an arriving driver must join a later grid.
+  const late=await second('multi/match',{courseId:'rainport'});
+  assert.notEqual(late.id,solo.id);
+  await second('multi/leave',{code:late.code});
+  const soloGrid=await awaitGrid(first,solo.code);
+  assert.deepEqual(soloGrid.members,[seller.address]);
+  assert.equal(soloGrid.bots.length,7);
+  wall=soloGrid.startMs;
+  await first('multi/drive',{code:solo.code,changes:[[1,1,0,0,0]]});
+  let soloFrame;
+  for(let i=0;i<120;i++){
+    wall+=2000;
+    soloFrame=await first('multi/poll',{code:solo.code});
+    if(soloFrame.phase==='review')break;
+  }
+  wall=undefined;
+  assert.ok(soloFrame.drivers[0].done);
+  await game.provider.send('evm_increaseTime',[245]);await game.provider.send('evm_mine',[]);
+  const {settlement}=await first('multi/finish',{code:solo.code});
+  assert.equal(Number((await game.race(solo.id,seller.address)).stage),3);
+  assert.equal((await first('replay',{id:solo.id,address:seller.address,includeTraffic:true})).traffic.grid.length,7);
+  evidence.soloMatch={race:solo.id,AI:7,rank:settlement.rank,receipt:await receipt(settlement.tx.at(-1))};
+  await first('multi/leave',{code:solo.code});
+
+  const more=await Promise.all([5,6,7,8,9].map(i=>login(HDNodeWallet.fromPhrase(testPhrase,undefined,"m/44'/60'/0'/0/"+i))));
+  const field=[...four,...more];
+  wall=realClock();
+  const enrolled=[];
+  for(const enter of field)enrolled.push(await enter('multi/match',{courseId:'rainport'}));
+  const full=enrolled[7],overflow=enrolled[8];
+  assert.ok(enrolled.slice(0,8).every(room=>room.id===full.id));
+  assert.notEqual(overflow.id,full.id);
+  assert.equal(full.phase,'racing');
+  assert.equal(full.members.length,8);
+  assert.equal(full.bots.length,0);
+  assert.ok(full.startMs<full.matchUntil);
+  const [fullEvent]=await game.arc.queryFilter(game.arc.filters.MultiplayerGrid(full.id));
+  assert.equal(Number(fullEvent.args.driverCount),8);
+  evidence.fullMatch={race:full.id,drivers:8,AI:0,receipt:await receipt(fullEvent.transactionHash)};
+  await field[8]('multi/leave',{code:overflow.code});
+  wall=full.startMs;
+  for(const [seat,enter] of field.slice(0,8).entries()){
+    await enter('multi/drive',{code:full.code,changes:[[1,1,0,0,seat===0?1:0]]});
+  }
+  let fullFrame;
+  for(let i=0;i<120;i++){
+    wall+=2000;
+    [fullFrame]=await Promise.all(field.slice(0,8).map(enter=>enter('multi/poll',{code:full.code})));
+    if(fullFrame.phase==='review')break;
+  }
+  wall=undefined;
+  assert.equal(fullFrame.phase,'review');
+  assert.ok(fullFrame.drivers.every(driver=>driver.done));
+  assert.deepEqual(fullFrame.drivers.map(driver=>driver.rank).sort((a,b)=>a-b),[1,2,3,4,5,6,7,8]);
+  await game.provider.send('evm_increaseTime',[245]);await game.provider.send('evm_mine',[]);
+  const {settlement:fullResult}=await first('multi/finish',{code:full.code});
+  const fullReplay=await first('replay',{id:full.id,address:seller.address,includeTraffic:true});
+  assert.equal(fullReplay.traffic.grid.length,7);
+  assert.ok(fullReplay.traffic.grid.every(opponent=>opponent.bot===undefined));
+  evidence.fullMatch.finish=await receipt(fullResult.tx.at(-1));
   if (process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence,null,2));
 }finally{

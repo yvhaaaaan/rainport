@@ -1,5 +1,5 @@
 {
-  "network": "独立 Ganache 31337，四个本地测试钱包独立签名，双人完赛流程使用加速时钟",
+  "network": "独立 Ganache 5394516，四个本地测试钱包独立签名，双人完赛流程使用加速时钟",
   "checks": [
     "两个账户分别签名并建立独立会话，未登录的钱包和演示身份无法进入房间",
     "同一房间两名真人、六辆 AI 在同一比赛发车；真实区块交易锁定两车配置",
@@ -15,14 +15,14 @@
   ],
   "fixture": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
   "grid": {
-    "race": "0x3d4d83f0cc408857151e7f349b47adf8ef66f38d5b9b6b5f109f6cef39ab2abf",
+    "race": "0x82766b1b29d2da65597670bb45e119b4f0dd817e893492947404e58ea6dd7e4d",
     "carIds": [
       1,
       5
     ],
     "AI": 6,
     "receipt": {
-      "hash": "0x617730b63f1a7dc324a32b46afd8b4b760584003a6e08dec794d76670e2b4400",
+      "hash": "0xc96a790dde2875429c2845ec24f5446a1e6f8c2786c9cfffa3f9b08d222f3fd1",
       "block": 50,
       "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
     }
@@ -30,41 +30,41 @@
   "results": [
     {
       "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-      "rank": 2,
-      "time": 89.303,
+      "rank": 1,
+      "time": 85.734,
       "prize": 22,
-      "paint": 3,
-      "sticker": 17,
+      "paint": 4,
+      "sticker": 14,
       "opened": {
-        "hash": "0x90fb8df90ab5410b41a0b75f4f4e2c7d9d49ae45c75b4a15a582276d6ea47388",
+        "hash": "0xf02bc7c79692f4e045b0a3354430e250e065200004fc6ee67e90e2bfb07bb12e",
         "block": 60,
         "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
       },
-      "replaySamples": 359,
+      "replaySamples": 344,
       "proofVerified": true,
       "receipts": [
         {
-          "hash": "0x617730b63f1a7dc324a32b46afd8b4b760584003a6e08dec794d76670e2b4400",
+          "hash": "0xc96a790dde2875429c2845ec24f5446a1e6f8c2786c9cfffa3f9b08d222f3fd1",
           "block": 50,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x21965ae3f4d0811d4e831480feb8aeacf7af28075e0d2857689836dc00480501",
+          "hash": "0x5156be3aeefd23b784d0f2a55418ef44e099ca6f111202fd40cb5972a345e0e3",
           "block": 52,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x11235a3e758a7244854c4263508f053d6f915561cd11e343f1e5269a3eb1685f",
+          "hash": "0x94ef5ae0f81ed0adbda3b5db56db01422e82ca75c622222d5ebd90356ac76a8b",
           "block": 53,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x5bbe000a3b502ed4cab508a7b23e69468d5e2d6ae5d92f1a5919eab0dc7dc048",
+          "hash": "0x7fa5b94a310c074ac55b445a6bce20f9b8492b26e44e16620a2127ae6fa8a06f",
           "block": 54,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x46975bdf8af12a548922a2db5fab91c2e311d04c945f0209b60a313710391187",
+          "hash": "0x0e282dab2da94330fdba8560a04e02849b40815be251b325c2ec8b2b388859e2",
           "block": 55,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         }
@@ -72,41 +72,41 @@
     },
     {
       "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-      "rank": 1,
-      "time": 87.236,
+      "rank": 2,
+      "time": 86.676,
       "prize": 23,
-      "paint": 4,
-      "sticker": 15,
+      "paint": 3,
+      "sticker": 11,
       "opened": {
-        "hash": "0x8dd5ab44ddbbab1daa4afb3b137c49cc66f486831cb9a671c20bcfb3e04bfe80",
+        "hash": "0x9108082f61a505b8c3dea958b7d46d390de4d636d99bf8f04895a677138a95ea",
         "block": 62,
         "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
       },
-      "replaySamples": 350,
+      "replaySamples": 348,
       "proofVerified": true,
       "receipts": [
         {
-          "hash": "0x617730b63f1a7dc324a32b46afd8b4b760584003a6e08dec794d76670e2b4400",
+          "hash": "0xc96a790dde2875429c2845ec24f5446a1e6f8c2786c9cfffa3f9b08d222f3fd1",
           "block": 50,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x676dd658392f74f52a79ebfb6cc0a914199fb24b24931d193777ac3bb44ea425",
+          "hash": "0x2d6b2cd2e91d61e74219d71e63d78572cbe50ed9dbe0ea6fc7959b7547e21a09",
           "block": 56,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x8fc2f9771cea2451d53f9777ee54b90a44473739d373d8ce7d82bc0cd818a2f9",
+          "hash": "0xd04ff16d2ad8face1d6c764fdb8e18ffec425140f2c1657b87c0515fb5a835cb",
           "block": 57,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0xe95ac148db627612af9421b9c31ff4000635615a46750868ee2d3577041ca7f5",
+          "hash": "0xf26a13c1211f5ac66d498be51681dddd935d63a55b8421f914ae8ebefb74cb0a",
           "block": 58,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         },
         {
-          "hash": "0x91f94556327a5f15d5eaa377f6740841f14049328e15b6f34ce8aa8c475603d2",
+          "hash": "0x45ab10b7949eee8291c4b75022a046985d083de8624fd333395f6a058686a1b7",
           "block": 59,
           "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         }
@@ -115,24 +115,24 @@
   ],
   "stickerShop": {
     "address": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
-    "design": 17,
+    "design": 14,
     "award": {
-      "hash": "0x46975bdf8af12a548922a2db5fab91c2e311d04c945f0209b60a313710391187",
+      "hash": "0x0e282dab2da94330fdba8560a04e02849b40815be251b325c2ec8b2b388859e2",
       "block": 55,
       "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
     },
     "applied": {
-      "hash": "0xb262e825931d33557d24dbdb9601099cf12673770d78eea9cbb55b1e360e491f",
+      "hash": "0x3bce617187cb5ea867a0d849c58f7f719b5c4a47f04ecb6ea980205ddb0f9ad1",
       "block": 64,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
     "loaner": {
-      "hash": "0x393a15886d0937c41d98ae526c6c48a819c13b4d35adcd9fcbdcec74772f8e31",
+      "hash": "0x0da1eda4dc8cb1932b667bb16f9a40236c71d43bbe96da88c0d4c0f7e6ba61c4",
       "block": 65,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
     "removed": {
-      "hash": "0xcf285f7e10c0b8787c4336f1d392d25bda5eb1ab50885835434dc46ed2b5cf50",
+      "hash": "0xd5a1d65eddda6ed7a6a46d25ca755c831a83e98db608e7692bcae461d9b0e8f1",
       "block": 88,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
@@ -140,31 +140,31 @@
       {
         "driver": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
         "received": false,
-        "race": "0x577f766a4a3be3c57971057bb2717e122ef53dc8f8456c809db7440de498cede"
+        "race": "0x712c08a7f83375c1556761fecd277927dc5d34e1ee84c5876867900edffea560"
       },
       {
         "driver": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "received": false,
-        "race": "0x577f766a4a3be3c57971057bb2717e122ef53dc8f8456c809db7440de498cede"
+        "race": "0x712c08a7f83375c1556761fecd277927dc5d34e1ee84c5876867900edffea560"
       }
     ],
-    "replay": "0x577f766a4a3be3c57971057bb2717e122ef53dc8f8456c809db7440de498cede"
+    "replay": "0x712c08a7f83375c1556761fecd277927dc5d34e1ee84c5876867900edffea560"
   },
   "paintShop": {
     "address": "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9",
     "chassis": 1,
-    "paint": 3,
+    "paint": 4,
     "applied": {
-      "hash": "0x4c12f11779d35bccac82d8cd56924dfe86edc2f9184ccb64ec8ce651b7a9a62e",
+      "hash": "0xef8236bf5999203d722e9a2a1a33f689471f1f889247bf38c5440200a8b1a87c",
       "block": 67,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
     "loaner": {
-      "hash": "0x726e6083f70ca4b54b65f400281fad3ae4a3d40343bea130d8a28fb035148c47",
+      "hash": "0xee33634ff35f91d3207f72eb6bc033f854ed24ed6183983b20a3a29ab996f5bd",
       "block": 68,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
-    "coloredReplay": "0x577f766a4a3be3c57971057bb2717e122ef53dc8f8456c809db7440de498cede"
+    "coloredReplay": "0x712c08a7f83375c1556761fecd277927dc5d34e1ee84c5876867900edffea560"
   },
   "sale": {
     "assets": [
@@ -177,18 +177,18 @@
     "sellerNet": 490,
     "fee": 10,
     "listing": {
-      "hash": "0xce617dd409fa961a1189f5ca07d40d9bccd69f1a4a8c2449e79feb30f0f9bafb",
+      "hash": "0xa329bbb20a823405464d6bbdd72d7107293acb355b507687f6ceabe381a06f8b",
       "block": 70,
       "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
     },
     "purchase": {
-      "hash": "0x9345b130558377b668d0d2e40bdaf9094d0cc63b934a443003150245be186243",
+      "hash": "0xe67c7493cf3fba392a7e143dece48d2d1a0ad28dc1a720b7560c6797e1881151",
       "block": 71,
       "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
     }
   },
   "matchmaking": {
-    "race": "0x577f766a4a3be3c57971057bb2717e122ef53dc8f8456c809db7440de498cede",
+    "race": "0x712c08a7f83375c1556761fecd277927dc5d34e1ee84c5876867900edffea560",
     "course": "quarry",
     "players": [
       "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -198,18 +198,18 @@
     ],
     "AI": 4,
     "receipt": {
-      "hash": "0x2d4bbd21f50c4849318b6a40650a1e7f0f281bf7eedc7ccea8f9f3e96c91cbbb",
+      "hash": "0xc19b112ca50764639ad6b10668b619279d15fde992653a7c053b40ff8546804a",
       "block": 73,
       "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
     }
   },
   "legacyMigration": {
-    "oldDesign": 2,
+    "oldDesign": 4,
     "snapshotBlock": 93,
     "chassis": 1
   },
   "frameAssembly": {
-    "race": "0xb7410415efe09b920dffd889157156ec451f23813dc630ed5b83a390cf98f4e9",
+    "race": "0xc7bac168447809ff176fb13d72d9b2dd7881d5b2bd67895999bb3e860d567e8e",
     "config": [
       23,
       2,
@@ -224,20 +224,45 @@
     ],
     "fitReceipts": [
       {
-        "hash": "0xe42e95d076bad92823bda25ca3f33d61de20c794e2c0be62da42aa8bde0be9ed",
+        "hash": "0x4d5b7e3b8df72aa9a22a4f7c013eb823954a253c3dad5151e99f0f855a9f0da5",
         "block": 99,
         "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
       },
       {
-        "hash": "0x80dbeeb4bd3e659a479825eb637ddb15a9a5a955fea306f78a9a15cccee923bb",
+        "hash": "0xba280eeffa094bf33ee1922568ebc95d9f36aeffbef017d53c7eece885b137b4",
         "block": 101,
         "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
       },
       {
-        "hash": "0x8ade647f4b917ac0fe117fffd10b17f613f919652ab1574628b1f8bdc1a823e6",
+        "hash": "0x17e2c592d9438ef8a7ee525ea5ae010a7fc42100ba00eea677cbcddc0c7fbd5a",
         "block": 103,
         "from": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
       }
     ]
+  },
+  "soloMatch": {
+    "race": "0x1fa50247687868e0f587f4d97db709830879d802c70a6cc84cc6998819d3f4e4",
+    "AI": 7,
+    "rank": 1,
+    "receipt": {
+      "hash": "0x9dcbb03b451c5121216f7214e2ed1453f7e00f726d0badaa15fa508c0cc705a9",
+      "block": 110,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    }
+  },
+  "fullMatch": {
+    "race": "0xb8fda292c2368e0d84c1ec18d8a0fe8611d171617b31306e4f82e8b7356b58c1",
+    "drivers": 8,
+    "AI": 0,
+    "receipt": {
+      "hash": "0x023da6585ff5fc843a0877812a710f26e71272ffd9fc9cb36f33c02f33001687",
+      "block": 111,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    },
+    "finish": {
+      "hash": "0x27ef5ca7e58ec8c6ba94579eda483e36b09da2ab72cbd7fdba35d2a07b31be73",
+      "block": 117,
+      "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    }
   }
 }

@@ -1,16 +1,17 @@
-import {createHash} from 'node:crypto';
-import fs from 'node:fs';
-import * as historic from './fabric/chaincode/verifiers/8ffc01f47691b06309d933cf6351ebcd8213f82f6b9ad63c6bc423718862751e.mjs';
-import * as currentRules from './fabric/chaincode/verifiers/individual-v1.mjs';
+import {loadDuelVerifier} from './duel-rooms.mjs';
+import * as currentRules from './evm-duel-verifier.mjs';
 
-const source=fs.readFileSync(new URL('./fabric/chaincode/verifiers/individual-v1.mjs',import.meta.url));
-const verifierHash=createHash('sha256').update(source).digest('hex');
-const historicSource=fs.readFileSync(new URL('./fabric/chaincode/verifiers/8ffc01f47691b06309d933cf6351ebcd8213f82f6b9ad63c6bc423718862751e.mjs',import.meta.url));
-const historicHash=createHash('sha256').update(historicSource).digest('hex');
+export {currentRules as ethereumRules};
+export const ethereumVerifier=await loadDuelVerifier(undefined,new URL('./evm-duel-verifier.mjs',import.meta.url));
 export function multiplayerRulesSource(hash){
-  if(hash===historicHash)return historicSource;
-  if(hash!==verifierHash)throw Error('无法取得该版本的联机验证程序');
+  if(hash===ethereumVerifier.hash)return Buffer.from(ethereumVerifier.source);
+  const source=ethereumVerifier.archivedSources.get(hash);
+  if(!source)throw Error('无法取得该版本的联机验证程序');
   return source;
+}
+function rulesFor(hash){
+  multiplayerRulesSource(hash);
+  return ethereumVerifier.legacyPrograms.get(hash)??currentRules;
 }
 
 const rounded=(value,digits)=>+value.toFixed(digits);
@@ -23,8 +24,7 @@ function tracePoint(car){
 // Replay the shared inputs at the selected driver's camera timestamps.
 export function replayTraffic(replay,driver){
   const {manifest,logs,withdrawals}=replay.rules;
-  multiplayerRulesSource(manifest.verifierHash);
-  const rules=manifest.verifierHash===historicHash?historic:currentRules;
+  const rules=rulesFor(manifest.verifierHash);
   const world=rules.createDuelWorld(manifest);
   const players=manifest.players.filter(p=>p.id!==driver);
   const grid=[...players,...rules.duelFrame(world).bots.map((bot,i)=>({id:bot.id,bot:i}))];
@@ -38,8 +38,7 @@ export function replayTraffic(replay,driver){
 }
 
 export function multiplayerReport(manifest,logs,withdrawals,driver){
-  multiplayerRulesSource(manifest.verifierHash);
-  const rules=manifest.verifierHash===historicHash?historic:currentRules;
+  const rules=rulesFor(manifest.verifierHash);
   const results=rules.verifyDuel(manifest,logs,withdrawals);
   const seat=manifest.players.findIndex(player=>player.id===driver);
   if(seat<0||results[seat].totalMs===null)throw Error('该车手没有有效完赛记录');

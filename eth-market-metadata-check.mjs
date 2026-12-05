@@ -10,7 +10,7 @@ process.env.RAINPORT_LEDGER='evm';
 delete process.env.RAINPORT_RPC_URL;
 process.env.RAINPORT_DATA=fs.mkdtempSync(path.join(os.tmpdir(),'rainport-price-book-'));
 const {launch}=await import('./server.mjs');
-const game=await launch({listen:false,showcase:false});
+const game=await launch({listen:false,showcase:false,seedMarket:'parts'});
 const {arc,credits,wallets}=game;
 const report={chainId:Number((await game.provider.getNetwork()).chainId),archive:await arc.getAddress(),
   credits:await credits.getAddress(),checks:[],historyGas:[]};

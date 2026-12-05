@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {gt27Material} from './car-model.mjs';
-import {partGeometry} from './part-model.mjs';
+import {bodySkinGeometry,gt27Material} from './car-model.mjs';
+import {hardwareGeometry,partGeometry} from './part-model.mjs';
 import {drawModel2d} from './car-preview.mjs';
 
 let studio;
@@ -34,11 +34,14 @@ function createStudio(){
     const light=new T.DirectionalLight(color,intensity);
     light.position.fromArray(position);scene.add(light);
   }
-  const mesh=new T.Mesh(undefined,gt27Material(T,{value:new T.Color()},{value:0},false));
+  const paint={value:new T.Color()},raw={value:0};
+  const finish=gt27Material(T,paint,{value:0},false,raw);
+  const mesh=new T.Mesh(undefined,finish),skin=new T.Mesh(undefined,finish),model=new T.Group();
   mesh.castShadow=true;mesh.receiveShadow=true;
-  scene.add(mesh);
+  skin.castShadow=true;skin.receiveShadow=true;
+  model.add(mesh,skin);scene.add(model);
   const camera=new T.OrthographicCamera(-1,1,1,-1,.05,30);
-  return {renderer,scene,camera,mesh,key};
+  return {renderer,scene,camera,mesh,skin,model,key,paint,raw};
 }
 
 // Frame the actual silhouette, including the open spaces between wheel spokes
@@ -54,31 +57,38 @@ function projectedBounds(geometry,right,up){
   return {x:(maxX+minX)*.5,y:(maxY+minY)*.5,width:maxX-minX,height:maxY-minY};
 }
 
-export function renderPartView(canvas,model,variant=0,yaw=0,allowCanvas=false){
+export function renderPartView(canvas,model,variant=0,yaw=0,allowCanvas=false,type='gt',kit=false){
   if(studio===undefined)studio=createStudio();
-  const {renderer,scene,camera,mesh,key}=studio;
+  const {renderer,scene,camera,mesh,skin,model:group,key,paint,raw}=studio;
   const webgl=renderer&&!renderer.getContext().isContextLost();
   if(!webgl&&!allowCanvas)return false;
-  const geometry=partGeometry(T,model,variant);
+  const shell=model===7||model===8;
+  const geometry=kit||model>=7?hardwareGeometry(T,model,variant,type,shell):partGeometry(T,model,variant,type);
+  skin.visible=shell;
+  if(shell)skin.geometry=bodySkinGeometry(T,type);
+  paint.value.setHex(model===8?0x636c74:0xaeb2ad);
+  raw.value=shell?(model===8?.22:.66):0;
+  const boundsGeometry=shell?skin.geometry:geometry;
   if(mesh.geometry!==geometry){
     mesh.geometry=geometry;
-    const radius=geometry.boundingSphere.radius*1.1+.12;
+    const radius=boundsGeometry.boundingSphere.radius*1.1+.12;
     const shadow=key.shadow.camera;
     shadow.left=shadow.bottom=-radius;shadow.top=shadow.right=radius;
-    key.target.position.copy(geometry.boundingSphere.center);
+    key.target.position.copy(boundsGeometry.boundingSphere.center);
     key.target.updateMatrixWorld();
     shadow.updateProjectionMatrix();
   }
   const wheels=model===3||model===4;
-  const angle=(wheels?1.04:model<=2?2.40:2.38)+yaw;
-  const elevation=wheels?.23:model<=2?.55:.24;
+  const overview=model===0||model>=7||kit;
+  const angle=(overview?2.22:wheels?1.04:model<=2?2.40:2.38)+yaw;
+  const elevation=overview?.72:wheels?.23:model<=2?.55:.24;
   const direction=new T.Vector3(Math.sin(angle)*Math.cos(elevation),Math.sin(elevation),Math.cos(angle)*Math.cos(elevation));
   const right=new T.Vector3(Math.cos(angle),0,-Math.sin(angle));
   const up=new T.Vector3().crossVectors(direction,right);
-  const bounds=projectedBounds(geometry,right,up);
+  const bounds=projectedBounds(boundsGeometry,right,up);
   const aspect=canvas.width/canvas.height;
   // Limit magnification when a long wing is turned end-on.
-  const half=Math.max(bounds.height,bounds.width/aspect,model>=5?geometry.boundingSphere.radius*.83:0)*.557;
+  const half=Math.max(bounds.height,bounds.width/aspect,model>=5?boundsGeometry.boundingSphere.radius*.83:0)*.557;
   camera.top=bounds.y+half;camera.bottom=bounds.y-half;
   camera.left=bounds.x-half*aspect;camera.right=bounds.x+half*aspect;
   camera.position.copy(direction).multiplyScalar(6);camera.lookAt(0,0,0);camera.updateProjectionMatrix();
@@ -90,7 +100,7 @@ export function renderPartView(canvas,model,variant=0,yaw=0,allowCanvas=false){
     ctx.drawImage(renderer.domElement,0,0);
   }else{
     camera.updateMatrixWorld(true);
-    drawModel2d(ctx,mesh,camera,{color:0xffffff},canvas.width,canvas.height);
+    drawModel2d(ctx,group,camera,{color:paint.value.getHex()},canvas.width,canvas.height);
   }
   return true;
 }

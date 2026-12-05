@@ -22,3 +22,9 @@ try {
   await fs.rm(temporary, {force: true});
 }
 console.log('已构建链上游戏客户端');
+
+await build({
+  entryPoints: [path.join(directory, 'duel-verifier.mjs')],
+  outfile: path.join(outputDirectory, 'evm-duel-verifier.mjs'),
+  bundle: true, format: 'esm', platform: 'browser', charset: 'utf8', legalComments: 'none',
+});

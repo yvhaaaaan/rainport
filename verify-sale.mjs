@@ -10,10 +10,8 @@ const marketAbi=[
   'event Filled(uint indexed id,address indexed seller,address indexed buyer,uint price,uint fee,uint[4] ids)',
   'event Transfer(address indexed from,address indexed to,uint indexed tokenId)',
 ];
-const archiveEvents=new Interface(marketAbi);
+const marketInterfaces=[marketAbi,marketAbi.map(line=>line.replaceAll('uint[4]','uint[7]'))].map(abi=>new Interface(abi));
 const creditEvents=new Interface(['event Transfer(address indexed from,address indexed to,uint value)']);
-const filled=archiveEvents.getEvent('Filled').topicHash;
-const opened=archiveEvents.getEvent('Opened').topicHash;
 const transfer=creditEvents.getEvent('Transfer').topicHash;
 const check=(condition,message)=>{if(!condition)throw Error(message)};
 const equalIds=(left,right)=>left.length===right.length&&left.every((n,i)=>n===right[i]);
@@ -42,7 +40,7 @@ function comparePayments(actual,expected){
 
 // Indexed Opened id is unique. Search backwards in bounded RPC pages, including for
 // standing bids whose deposit was collected before this particular settlement.
-async function findOpening(provider,archive,id,end,earliestTime){
+async function findOpening(provider,archive,id,end,earliestTime,opened){
   const topics=[opened,toBeHex(id,32)];
   let span=1024;
   while(end>=0){
@@ -73,24 +71,26 @@ export async function verifySale(rpc,expectedChain,archiveAddress,hash){
   try{
     check((await provider.getNetwork()).chainId===chainId,'RPC 链 ID 与预期不符');
     const receipt=await canonicalReceipt(provider,hash);
-    const sales=events(receipt,address,filled);
-    check(sales.length===1,'该回执必须恰好包含指定市场的一笔 Filled 成交');
-    const sale=logArgs(archiveEvents,sales[0]);
+    const matches=marketInterfaces.flatMap(iface=>events(receipt,address,iface.getEvent('Filled').topicHash).map(log=>({iface,log})));
+    check(matches.length===1,'该回执必须恰好包含指定市场的一笔 Filled 成交');
+    const {iface:archiveEvents,log:saleLog}=matches[0];
+    const opened=archiveEvents.getEvent('Opened').topicHash;
+    const sale=logArgs(archiveEvents,saleLog);
     const historic={blockTag:receipt.blockNumber};
-    const archive=new Contract(address,marketAbi,provider);
+    const archive=new Contract(address,archiveEvents,provider);
     const [order,credits,treasury]=await Promise.all([
       archive.order(sale.id,historic),archive.credits(historic),archive.treasury(historic),
     ]);
     const ids=Array.from(sale.ids).filter(n=>n!==0n);
     const bundle=order.kind===3n;
-    check([1n,2n,3n].includes(order.kind)&&ids.length===(bundle?4:1)&&new Set(ids).size===ids.length,
+    check([1n,2n,3n].includes(order.kind)&&ids.length===(bundle?sale.ids.length:1)&&new Set(ids).size===ids.length,
       '交付编号与订单种类不符');
     check(equalIds(Array.from(sale.ids),Array.from(order.ids))&&order.status===2n&&order.maker===sale.seller&&
       order.buyer===sale.buyer&&order.paid===sale.price&&sale.fee===sale.price*2n/100n,'成交事件与链上订单不符');
     const deliveries=events(receipt,address,transfer);
     check(deliveries.length===ids.length&&deliveries.every((log,i)=>{
       const nft=logArgs(archiveEvents,log);
-      return log.index<sales[0].index&&nft.from===sale.seller&&nft.to===sale.buyer&&nft.tokenId===ids[i];
+      return log.index<saleLog.index&&nft.from===sale.seller&&nft.to===sale.buyer&&nft.tokenId===ids[i];
     }),'ERC-721 过户事件与交付清单不符');
 
     const sellerNet=sale.price-sale.fee,expected=[];
@@ -105,7 +105,7 @@ export async function verifySale(rpc,expectedChain,archiveAddress,hash){
         return e.id===order.linked&&e.kind===4n&&e.maker===sale.buyer&&e.price===bid.price;
       });
       const sameTx=hasOpening(receipt);
-      const deposit=sameTx?receipt:await findOpening(provider,address,order.linked,receipt.blockNumber,Number(bid.expiry)-30*86400);
+      const deposit=sameTx?receipt:await findOpening(provider,address,order.linked,receipt.blockNumber,Number(bid.expiry)-30*86400,opened);
       check(hasOpening(deposit),'找不到对应的求购创建事件');
       if(sameTx)add(sale.buyer,address,bid.price);
       else comparePayments(payments(deposit,credits),[{from:sale.buyer,to:address,amount:bid.price.toString()}]);

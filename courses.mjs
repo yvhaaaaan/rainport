@@ -13,6 +13,8 @@ export const COURSES={
 
 export const validCourseId=id=>typeof id==='string'&&Object.hasOwn(COURSES,id);
 export const courseById=id=>validCourseId(id)?COURSES[id]:COURSES.rainport;
+export const racePoolVersion=(id,network)=>courseById(id).poolVersion+
+ (network.stickerCasePool?9:network.paintCasePool?6:network.fullAssembly?3:network.framePools?0:-3);
 
 // Each bend has a cosine entry and exit surrounding a constant-radius apex.
 // The first quarry switchback runs around the pit wall. Alpine links the esses

@@ -52,6 +52,6 @@ try {
   assert.equal(Number(await h.arc.tokenCount()),count);
   assert.equal((await h.arc.queryFilter(h.arc.filters.Reward(race,A))).length,1);
   checks.push({check:'合约固定输入，第八名未掉落结算；重复调用保留零奖品及一次奖励事件',race,roll,start:summary(start),confirm:summary(record),draw:summary(draw),repeat:summary(repeat),count});
-  fs.writeFileSync(new URL('./evidence/contract-check.json',import.meta.url),JSON.stringify({chainId:31337,nodeData:process.env.RAINPORT_DATA,checks},null,2));
+  fs.writeFileSync(new URL('./evidence/contract-check.json',import.meta.url),JSON.stringify({chainId:h.network.chainId,nodeData:process.env.RAINPORT_DATA,checks},null,2));
   console.log(checks.map(c=>c.check).join('\n'));
 } finally {await h.stop();}

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createRaceCar} from './car-model.mjs';
-import {carFixtures} from './car-appearance.mjs';
+import {assemblyOffsets,carFixtures} from './car-appearance.mjs';
+import {assemblyMounts} from './assembly-geometry.mjs';
 
 const selector = 'canvas.car-preview[data-car-preview]';
-const pinOffsets = [[9,-16],[0,-13],[-8,-11]];
+const pinOffsets = [[9,-17],[4,-9],[-8,-11],[9,-13],[8,-17],[-9,-10]];
 const targets = new Map();
 const pending = new Set();
 const rearImages = new Map();
@@ -17,6 +18,28 @@ let studio;
 let rearModel;
 let resized;
 let intersected;
+
+export function retainCarPreviews(container){
+  const previous=new Map();
+  const key=canvas=>canvas.closest('.workshop-car')?'workshop':canvas.dataset.carPreview+'/'+(canvas.dataset.carType??'');
+  for(const canvas of container.querySelectorAll(selector)){
+    const id=key(canvas);
+    if(!previous.has(id))previous.set(id,[]);
+    previous.get(id).push(canvas);
+  }
+  return ()=>{
+    for(const placeholder of container.querySelectorAll(selector)){
+      const canvas=previous.get(key(placeholder))?.shift();
+      if(!canvas)continue;
+      for(const name of ['data-car-preview','data-parts','data-car-type','data-exploded','role','aria-label','aria-hidden']){
+        const value=placeholder.getAttribute(name);
+        if(value===null)canvas.removeAttribute(name);
+        else canvas.setAttribute(name,value);
+      }
+      placeholder.replaceWith(canvas);
+    }
+  };
+}
 
 function makeStudio(appearance) {
   const scene = new THREE.Scene();
@@ -72,15 +95,20 @@ function pointOnCanvas(camera, point, width, height) {
   return [(p.x + 1) * width / 2, (1 - p.y) * height / 2];
 }
 
-function placePins(canvas, camera, width, height, appearance) {
+function placePins(canvas, camera, width, height, appearance, exploded) {
   const holder = canvas.closest('.car-studio');
   const labels = [];
   for (const pin of holder?.querySelectorAll('[data-part-anchor]') || []) {
     const index=Number(pin.dataset.partAnchor);
     if (!pinOffsets[index]) continue;
     const fixture=carFixtures[appearance.carType]||carFixtures.gt;
-    const point=[[0,fixture.engine[1]+.52,-fixture.engine[2]],[fixture.track,fixture.axle,-fixture.front],
-      [0,fixture.wing[1]+.26*fixture.wingScale[1],-fixture.wing[2]]][index];
+    const mounts=assemblyMounts[appearance.carType];
+    const spread=exploded&&appearance.spec[index]?1:0;
+    const point=[[0,fixture.engine[1]+.45+spread*assemblyOffsets.engine,-fixture.engine[2]],
+      [fixture.track+spread*assemblyOffsets.wheel,fixture.axle,-fixture.front],
+      [0,fixture.wing[1]+.26*fixture.wingScale[1]+spread*assemblyOffsets.wing,-fixture.wing[2]],
+      [mounts.width,.37,-.06],[0,mounts.cabin[1]+.43+spread*.24,-mounts.cabin[2]],
+      [-.45,.40+spread*.36,fixture.engine[2]<0?-.30:.65]][index];
     const [x, y] = pointOnCanvas(camera, point, width, height);
     const [horizontal, vertical] = pinOffsets[index];
     const half = pin.offsetWidth / 2, labelHeight = pin.offsetHeight;
@@ -219,7 +247,7 @@ export function drawModel2d(ctx, model, camera, appearance, width, height) {
 }
 
 export function compatibleRearCar(appearance) {
-  const key = [appearance.carType||'gt',appearance.plate,appearance.color,appearance.sticker??0,...appearance.spec,...(appearance.partVariants??[])].join('/');
+  const key = [appearance.carType||'gt',appearance.plate,appearance.color,appearance.rawShell,appearance.sticker??0,...appearance.spec,...(appearance.partVariants??[])].join('/');
   if (rearImages.has(key)) return rearImages.get(key);
   const car = rearModel ||= createRaceCar(THREE, {appearance, studio: true});
   car.setAppearance(appearance);
@@ -251,11 +279,13 @@ function drawPreview(canvas, appearance) {
   if (!studio) studio = makeStudio(appearance);
   const {camera, car, scene, renderer} = studio;
   car.setAppearance(appearance);
+  const exploded=canvas.hasAttribute('data-exploded');
+  car.setAssemblyView(exploded);
   const aspect = width / height;
   const front=!!canvas.closest('.type-card');
-  camera.position.set(7.2,3.15,front?-8.2:8.2);
-  camera.lookAt(0,car.object.userData.roofHeight*.46,0);
-  const lensHeight = Math.max(2.60, 5.5 / aspect);
+  camera.position.set(7.2,exploded?4.8:3.15,front?-8.2:8.2);
+  camera.lookAt(0,car.object.userData.roofHeight*.46+(exploded?.31:0),0);
+  const lensHeight = Math.max(exploded?3.10:2.60, (exploded?6:5.5) / aspect);
   camera.left = -lensHeight * aspect / 2;
   camera.right = -camera.left;
   camera.top = lensHeight / 2;
@@ -272,6 +302,11 @@ function drawPreview(canvas, appearance) {
   }
   drawStudioFloor(ctx, rw, rh, camera, appearance);
   car.update({spec: appearance.spec});
+  const firstPose=canvas.hasAttribute('data-fit-slot')&&!canvas.hasAttribute('data-fit-start');
+  if(firstPose)canvas.dataset.fitStart=String(performance.now());
+  const distance=Math.max(0,1-(performance.now()-Number(canvas.dataset.fitStart))/760);
+  const restorePose=distance>0?car.installationPose(Number(canvas.dataset.fitSlot),distance**2):null;
+  try{
   let drawn = false;
   if (renderer) {
     renderer.setSize(rw, rh, false);
@@ -287,9 +322,12 @@ function drawPreview(canvas, appearance) {
   }
   if (!drawn) drawModel2d(ctx, car.object, camera, appearance, rw, rh);
   canvas.dataset.renderer = drawn ? 'webgl2' : 'canvas2d';
+  }finally{restorePose?.();}
+  if(firstPose)canvas.dispatchEvent(new Event('assemblyframe'));
+  if(restorePose)queuePreview(canvas);
   canvas.dataset.renderedCarType = appearance.carType||'gt';
   canvas.dataset.renderedSticker = String(appearance.sticker??0);
-  placePins(canvas, camera, width, height,appearance);
+  placePins(canvas, camera, width, height,appearance,exploded);
 }
 
 function drawQueuedPreview() {
@@ -299,7 +337,7 @@ function drawQueuedPreview() {
   pending.delete(canvas);
   const entry = targets.get(canvas);
   if (entry?.visible && canvas.isConnected) drawPreview(canvas, entry.appearance);
-  if (pending.size) frame = requestAnimationFrame(drawQueuedPreview);
+  if (pending.size&&!frame) frame = requestAnimationFrame(drawQueuedPreview);
 }
 
 function queuePreview(canvas) {

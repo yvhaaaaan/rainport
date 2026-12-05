@@ -6,7 +6,7 @@ import path from 'node:path';
 // Separate chain: advancing the local block clock must never affect the playable world.
 process.env.RAINPORT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rainport-book-'));
 const {launch} = await import('./server.mjs');
-const h = await launch({listen: false, showcase: false});
+const h = await launch({listen: false, showcase: false, seedMarket:'parts'});
 const results = [];
 const tx = async (w, fn, args) => {
   const rc = await h.op(w, fn, args);
@@ -56,7 +56,7 @@ try {
   for (const asset of [1,2,7,4]) assert.equal((await h.asset(asset)).lock, 0);
   assert.equal(await funds('A'), balance);
   results.push({check:'到期后第三方可释放四件套锁并退还求购托管',ids:[1,2,7,4],refund:35,releasedCar,releasedBid});
-  const report = {chainId:31337,chainDirectory:process.env.RAINPORT_DATA,results};
+  const report = {chainId:h.network.chainId,chainDirectory:process.env.RAINPORT_DATA,results};
   const dest = new URL('./evidence/orderbook.json', import.meta.url);
   fs.writeFileSync(dest,JSON.stringify(report,null,2));
   console.log(JSON.stringify(results,null,2));

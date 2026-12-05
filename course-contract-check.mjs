@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Contract,ZeroAddress} from 'ethers';
-import {COURSES} from './courses.mjs';
-import {botPilot,drop,input,newRun,rank,sample} from './physics.mjs';
+import {COURSES,racePoolVersion} from './courses.mjs';
+import {botPilot,drop,input,newRun,rank,sample,PAINT_CASE_MODEL,STICKER_CASE_MODEL} from './physics.mjs';
 import {copySnapshot} from './snapshot.mjs';
 
 // Each deployment has its own on-disk node. Accelerate only its test clocks;
@@ -29,7 +29,7 @@ async function driveCourse(h,courseId){
   if(other)await assert.rejects(h.api('start',{wallet,car:1,courseId:other}),/当前比赛/);
   assert.equal((await h.api('start',{wallet,car:1})).id,grid.id);
   const onChain=await h.race(grid.id,address);
-  const pool=COURSES[courseId].poolVersion-(h.network.framePools?0:3);
+  const pool=racePoolVersion(courseId,h.network);
   assert.equal(Number(onChain.pool),pool);
   const clock=Date.now;
   let time=grid.ms, frame=grid;
@@ -48,7 +48,7 @@ async function driveCourse(h,courseId){
   assert.deepEqual([record.courseId,record.pool,record.rank],[courseId,pool,frame.rank]);
   const replay=await h.api('replay',{wallet,id:grid.id});
   assert.equal(replay.courseId,courseId);
-  assert.equal(replay.physicsVersion,8);
+  assert.equal(replay.physicsVersion,grid.physicsVersion);
   assert.equal(replay.trace.at(-1)[1],frame.d);
   const sim=newRun(0,grid.id,wallet,record.config,record.spec,replay.physicsVersion,replay.carType,replay.courseId,replay.grades);
   for(const [at,...keys] of replay.inputs)input(sim,keys,at*1000);
@@ -59,6 +59,9 @@ async function driveCourse(h,courseId){
   const rng=new Contract(h.meta.LocalMockRandom,['function word(bytes32,address) view returns(uint256)'],h.provider);
   const word=await rng.word(grid.id,address);
   const expected=drop(frame.rank,Number(word%10000n),word/10000n,courseId,record.pool);
+  if(pool>=10)assert.equal(await h.arc.paintCasePrize(await h.arc.entry(grid.id,address)),expected?.model===PAINT_CASE_MODEL);
+  if(pool>=13)assert.equal(await h.arc.stickerCasePrize(await h.arc.entry(grid.id,address)),expected?.model===STICKER_CASE_MODEL);
+  if(expected?.model===PAINT_CASE_MODEL||expected?.model===STICKER_CASE_MODEL){assert.equal(record.prize,0);return null}
   if(!expected){assert.equal(record.prize,0);return null}
   const asset=await h.asset(record.prize);
   assert.deepEqual([asset.owner,asset.origin,asset.originCourseId,asset.model,asset.edition],
